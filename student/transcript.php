@@ -100,14 +100,14 @@ function gpa_text($v) {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
     <style>
         /* ── SCREEN STYLES ── */
-        body { background: #F0F4F8; font-family: Arial, sans-serif; }
+        body { background: #E6E8E2; font-family: Arial, sans-serif; }
 
         .action-bar {
             background: #1A3A5C;

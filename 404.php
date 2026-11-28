@@ -24,12 +24,12 @@ http_response_code(404);
     <title>Page Not Found | SPTS Nilai University</title>
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="<?php echo htmlspecialchars($base); ?>/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
-    <link href="<?php echo htmlspecialchars($base); ?>/assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="<?php echo htmlspecialchars($base); ?>/assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link rel="icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/apple-touch-icon.png">
 </head>
-<body class="d-flex align-items-center justify-content-center min-vh-100 bg-light">
+<body class="d-flex align-items-center justify-content-center min-vh-100" style="background:#E6E8E2">
     <div class="text-center">
         <h1 class="display-1 fw-bold text-primary">404</h1>
         <h4 class="mb-3">Page Not Found</h4>

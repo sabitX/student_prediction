@@ -80,7 +80,7 @@ $field_class = fn($field) => isset($errors[$field]) ? ' is-invalid' : '';
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -90,7 +90,7 @@ $field_class = fn($field) => isset($errors[$field]) ? ' is-invalid' : '';
 
         body {
             font-family: 'Inter', system-ui, sans-serif;
-            background: #F0F4F8;
+            background: #E6E8E2;
             color: #1A1A2E;
             min-height: 100vh;
             display: flex;

@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         body {
             font-family: 'Inter', system-ui, sans-serif;
-            background: #F0F4F8;
+            background: #E6E8E2;
             color: #1A1A2E;
             min-height: 100vh;
             display: flex;
@@ -192,6 +192,30 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
         .how-it-works ol { margin: 6px 0 0; padding-left: 18px; }
         [data-bs-theme="dark"] .how-it-works { background: rgba(13,115,119,0.12); border-color: rgba(13,115,119,0.35); color: #CBD5E1; }
+            /* ── Matches the sign-in page: logo, heading face, quieter card ── */
+        @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                     src: url("../assets/fonts/libre-franklin-800-latin.woff2") format("woff2"); }
+        .bg-logo { opacity: 0.035; }
+        .request-card {
+            border: 1px solid #DCDFD7;
+            border-radius: 12px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -18px rgba(0,0,0,0.18);
+        }
+        .login-logo { display: block; height: 46px; width: auto; margin: 0 auto 20px; }
+        .login-title {
+            font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
+            font-size: 1.55rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
+        }
+        .login-foot { width: 100%; max-width: 520px; text-align: center; margin-top: 18px; font-size: 0.85rem; color: #55606B; }
+        .login-foot p { margin: 8px 0 0; font-size: 0.78rem; }
+        .theme-toggle-floating { background: #fff !important; border: 1px solid #DCDFD7 !important; color: #1A3A5C !important; }
+        .theme-toggle-floating:hover { background: #F4F5F1 !important; }
+        [data-bs-theme="dark"] .theme-toggle-floating { background: #1E293B !important; border-color: #334155 !important; color: #E2E8F0 !important; }
+        [data-bs-theme="dark"] .login-foot { color: #94A3B8; }
+        [data-bs-theme="dark"] .request-card { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); }
     </style>
 </head>
 <body>
@@ -202,10 +226,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
 </button>
 
-<div class="container d-flex justify-content-center">
+<div class="container d-flex flex-column align-items-center">
     <div class="request-card">
         <div class="text-center">
-            <i class="bi bi-mortarboard-fill brand-icon"></i>
+            <img src="../assets/images/nilai_logo_nav.png" class="login-logo" alt="Nilai University" width="102" height="46">
             <h1 class="login-title">Request a Student Account</h1>
             <p class="login-subtitle">For newly admitted students of Nilai University</p>
         </div>
@@ -312,11 +336,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         <?php endif; ?>
 
-        <div class="text-center mt-4">
-            <a href="../index.php" class="link-custom" style="font-size:0.85rem;">
-                <i class="bi bi-arrow-left me-1"></i>Back to Home
-            </a>
-        </div>
+    </div>
+
+    <div class="login-foot">
+        <a href="../index.php" class="link-custom"><i class="bi bi-arrow-left me-1"></i>Back to Home</a>
+        <p>&copy; 2026 Student Performance Tracking System · Nilai University</p>
     </div>
 </div>
 

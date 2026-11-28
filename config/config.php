@@ -45,7 +45,7 @@ function render_error_page($code, $title, $message) {
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">'
        . '<title>' . htmlspecialchars($title) . ' | SPTS Nilai University</title>'
        . '<link href="' . htmlspecialchars($base) . '/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet"></head>'
-       . '<body class="d-flex align-items-center justify-content-center min-vh-100 bg-light"><div class="text-center px-3" style="max-width:480px;">'
+       . '<body class="d-flex align-items-center justify-content-center min-vh-100" style="background:#E6E8E2"><div class="text-center px-3" style="max-width:480px;">'
        . '<h1 class="display-4 fw-bold text-primary">' . (int)$code . '</h1><h4 class="mb-3">' . htmlspecialchars($title) . '</h4>'
        . '<p class="text-muted">' . htmlspecialchars($message) . '</p>'
        . '<a href="' . htmlspecialchars($base) . '/index.php" class="btn btn-primary mt-2">Go to Home</a></div></body></html>';

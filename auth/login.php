@@ -119,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -129,14 +129,19 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         body {
             font-family: 'Inter', system-ui, sans-serif;
-            background: #F0F4F8;
+            background: #E6E8E2;
             color: #1A1A2E;
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
             margin: 0;
+            padding: 40px 16px;
         }
+
+        /* Heading face shared with the home page (assets/fonts). */
+        @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                     src: url("../assets/fonts/libre-franklin-800-latin.woff2") format("woff2"); }
 
         /* Institutional Watermark */
         .bg-logo {
@@ -148,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             background-size: contain;
             background-repeat: no-repeat;
             background-position: center;
-            opacity: 0.08;
+            opacity: 0.035;
             pointer-events: none;
             z-index: 99;
             filter: grayscale(100%);
@@ -161,13 +166,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
         .login-card {
             width: 100%;
-            max-width: 420px;
+            max-width: 430px;
             background: #fff;
-            border: 1px solid #E2E8F0;
-            border-radius: 14px;
-            padding: 40px;
-            box-shadow: 0 10px 36px rgba(26,58,92,0.08);
+            border: 1px solid #DCDFD7;
+            border-radius: 12px;
+            padding: 40px 40px 32px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -18px rgba(0,0,0,0.18);
         }
+
+        .login-logo { display: block; height: 46px; width: auto; margin: 0 auto 20px; }
+
+        /* Links and small print under the card. */
+        .login-foot { width: 100%; max-width: 430px; text-align: center; margin-top: 18px; font-size: 0.85rem; color: #55606B; }
+        .login-foot .sep { margin: 0 8px; opacity: 0.6; }
+        .login-foot p { margin: 8px 0 0; font-size: 0.78rem; }
+
+        .theme-toggle-floating { background: #fff !important; border: 1px solid #DCDFD7 !important; color: #1A3A5C !important; }
+        .theme-toggle-floating:hover { background: #F4F5F1 !important; }
+        [data-bs-theme="dark"] .theme-toggle-floating { background: #1E293B !important; border-color: #334155 !important; color: #E2E8F0 !important; }
+        [data-bs-theme="dark"] .login-foot { color: #94A3B8; }
+        [data-bs-theme="dark"] .login-card { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); }
 
         .brand-icon {
             font-size: 2.5rem;
@@ -176,8 +194,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
         .login-title {
-            font-size: 1.25rem;
-            font-weight: 700;
+            font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
+            font-size: 1.55rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
             color: #1A3A5C;
             margin-bottom: 4px;
             text-align: center;
@@ -285,11 +306,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
 </button>
 
-<div class="container d-flex justify-content-center px-3">
+<div class="container d-flex flex-column align-items-center px-3">
     <div class="login-card">
 
         <div class="text-center">
-            <i class="bi bi-<?php echo $portal === 'staff' ? 'shield-lock-fill' : 'mortarboard-fill'; ?> brand-icon"></i>
+            <img src="../assets/images/nilai_logo_nav.png" class="login-logo" alt="Nilai University" width="102" height="46">
             <h1 class="login-title">Student Performance<br>Tracking System</h1>
             <p class="login-subtitle">
                 <?php echo $portal === 'staff' ? 'Nilai University — Staff & Admin sign in' : 'Nilai University — Sign in to your account'; ?>
@@ -381,18 +402,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <a href="contact_admin.php?topic=cannot_login<?php echo $portal === 'staff' ? '&amp;portal=staff' : ''; ?>" class="link-custom"><i class="bi bi-headset me-1"></i>Contact the admin</a>
         </div>
 
-        <div class="text-center mt-4">
-            <a href="../index.php" class="link-custom" style="font-size:0.85rem;">
-                <i class="bi bi-arrow-left me-1"></i>Back to Home
-            </a>
-        </div>
+    </div>
 
-        <div class="text-center mt-3">
-            <small class="text-muted" style="font-size: 0.7rem;">
-                &copy; 2026 Student Performance Tracking System<br>Nilai University<br><a href="privacy.php" class="link-custom" style="font-weight:500;">Privacy notice</a>
-            </small>
-        </div>
-
+    <div class="login-foot">
+        <a href="../index.php" class="link-custom"><i class="bi bi-arrow-left me-1"></i>Back to Home</a>
+        <span class="sep" aria-hidden="true">·</span>
+        <a href="privacy.php" class="link-custom">Privacy notice</a>
+        <p>&copy; 2026 Student Performance Tracking System · Nilai University</p>
     </div>
 </div>
 

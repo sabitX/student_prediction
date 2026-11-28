@@ -105,7 +105,7 @@ $page_title      = 'Enter Marks';
 $topbar_label    = 'Lecturer Dashboard';
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
-        body { font-family: 'Inter', system-ui, sans-serif; background: #F4F7F9; margin: 0; padding: 0; overflow-x: hidden; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; margin: 0; padding: 0; overflow-x: hidden; }
 
         .container {
             position: relative;

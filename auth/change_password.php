@@ -67,13 +67,13 @@ $dashboard = role_dashboard_path($_SESSION['role']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
     <style>
-        body { font-family: 'Inter', system-ui, sans-serif; background: #F0F4F8; color: #1A1A2E; min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 40px 20px; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; color: #1A1A2E; min-height: 100vh; display: flex; align-items: center; justify-content: center; margin: 0; padding: 40px 20px; }
         .reset-card { width: 100%; max-width: 440px; background: #fff; border: 1px solid #E2E8F0; border-radius: 14px; padding: 40px; box-shadow: 0 10px 36px rgba(26,58,92,0.08); }
         .brand-icon { font-size: 2.5rem; color: #1A3A5C; }
         .login-title { font-size: 1.25rem; font-weight: 700; color: #1A3A5C; margin: 8px 0 24px; }

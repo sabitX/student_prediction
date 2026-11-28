@@ -24,14 +24,14 @@ $active_semester = h(get_active_semester_name($conn));
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="../assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
-        body { font-family: 'Inter', system-ui, sans-serif; background: #F0F4F8; color: #1A1A2E; margin: 0; padding: 0; overflow-x: hidden; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; color: #1A1A2E; margin: 0; padding: 0; overflow-x: hidden; }
         .bg-logo { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80vw; height: 80vh; background-image: url('../assets/images/nilai_logo.png'); background-size: contain; background-repeat: no-repeat; background-position: center; opacity: 0.08; pointer-events: none; z-index: 99; filter: grayscale(100%); }
 
         /* Light chrome: white topbar, soft-gray sidebar. Teal (#0D7377) only
@@ -67,6 +67,14 @@ $active_semester = h(get_active_semester_name($conn));
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 16px; }
         .page-header h2 { font-weight: 700; color: #1A3A5C; margin: 0 0 4px; font-size: 1.5rem; }
         .page-header p { color: #64748B; margin: 0; font-size: 0.9rem; }
+
+        /* Wavy line pattern on the sidebar and page title bars. */
+        .sidebar { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18'%3E%3Cg fill='none' stroke='%230D7377' stroke-opacity='.12' stroke-width='.8'%3E%3Cpath d='M0 9C10 1 20 1 30 9S50 17 60 9 80 1 90 9 110 17 120 9'/%3E%3Cpath d='M0 9C10 17 20 17 30 9S50 1 60 9 80 17 90 9 110 1 120 9'/%3E%3Cpath d='M-20 9C-10 3 0 3 10 9S30 15 40 9 60 3 70 9 90 15 100 9 120 3 130 9' stroke-opacity='.07'/%3E%3C/g%3E%3C/svg%3E"); background-size: 120px 18px; }
+        .page-header { background-color: #EEF6F6; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18'%3E%3Cg fill='none' stroke='%230D7377' stroke-opacity='.16' stroke-width='.8'%3E%3Cpath d='M0 9C10 1 20 1 30 9S50 17 60 9 80 1 90 9 110 17 120 9'/%3E%3Cpath d='M0 9C10 17 20 17 30 9S50 1 60 9 80 17 90 9 110 1 120 9'/%3E%3Cpath d='M-20 9C-10 3 0 3 10 9S30 15 40 9 60 3 70 9 90 15 100 9 120 3 130 9' stroke-opacity='.09'/%3E%3C/g%3E%3C/svg%3E"); background-size: 120px 18px;
+                        border: 1px solid #DCEBEB; border-radius: 16px; padding: 20px 24px; }
+        [data-bs-theme="dark"] .sidebar { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18'%3E%3Cg fill='none' stroke='%235FD4D8' stroke-opacity='.08' stroke-width='.8'%3E%3Cpath d='M0 9C10 1 20 1 30 9S50 17 60 9 80 1 90 9 110 17 120 9'/%3E%3Cpath d='M0 9C10 17 20 17 30 9S50 1 60 9 80 17 90 9 110 1 120 9'/%3E%3Cpath d='M-20 9C-10 3 0 3 10 9S30 15 40 9 60 3 70 9 90 15 100 9 120 3 130 9' stroke-opacity='.05'/%3E%3C/g%3E%3C/svg%3E"); }
+        [data-bs-theme="dark"] .page-header { background-color: #111A2B; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18'%3E%3Cg fill='none' stroke='%235FD4D8' stroke-opacity='.10' stroke-width='.8'%3E%3Cpath d='M0 9C10 1 20 1 30 9S50 17 60 9 80 1 90 9 110 17 120 9'/%3E%3Cpath d='M0 9C10 17 20 17 30 9S50 1 60 9 80 17 90 9 110 1 120 9'/%3E%3Cpath d='M-20 9C-10 3 0 3 10 9S30 15 40 9 60 3 70 9 90 15 100 9 120 3 130 9' stroke-opacity='.06'/%3E%3C/g%3E%3C/svg%3E"); border-color: #1F2B3D; }
+        @media (max-width: 575.98px) { .page-header { padding: 16px 18px; } }
 
         .dashboard-card { background: #fff; border: 1px solid var(--spts-card-border); border-radius: 16px; padding: 28px; box-shadow: var(--spts-card-shadow); margin-bottom: 24px; }
         .card-header-title { font-size: 1.05rem; font-weight: 700; color: #1A3A5C; margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }

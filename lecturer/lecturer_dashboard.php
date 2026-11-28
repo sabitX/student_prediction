@@ -180,7 +180,7 @@ $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         body {
             font-family: 'Inter', system-ui, sans-serif;
-            background: #F4F7F9;
+            background: #E6E8E2;
             color: #1A1A2E;
             margin: 0;
             padding: 0;

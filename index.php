@@ -30,7 +30,7 @@ unset($env_settings);
     <link href="assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="assets/css/dark-mode.css?v=4" rel="stylesheet">
+    <link href="assets/css/dark-mode.css?v=6" rel="stylesheet">
     <link href="assets/css/app.css?v=6" rel="stylesheet">
     <link rel="icon" href="assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="assets/images/favicon.ico" sizes="any">
@@ -41,7 +41,7 @@ unset($env_settings);
 
     body {
         font-family: 'Inter', system-ui, sans-serif;
-        background: #F0F4F8;
+        background: #E6E8E2;
         color: #1A1A2E;
         margin: 0;
     }
@@ -56,7 +56,7 @@ unset($env_settings);
            background-size: contain;
            background-repeat: no-repeat;
            background-position: center;
-           opacity: 0.1;               /* Bumped up slightly to see it */
+           opacity: 0.035;             /* faint: the page is light now */
            pointer-events: none;       /* Ensures you can still click buttons through it */
            z-index: 99;                /* Pulls it IN FRONT of the solid backgrounds */
            filter: grayscale(100%);
@@ -89,9 +89,11 @@ unset($env_settings);
         letter-spacing: 0.3px;
     }
 
-    .top-nav .brand span span {
-        color: #D4A017;
-    }
+    .top-nav .brand { display: flex; align-items: center; gap: 12px; }
+    /* The logo is green, so it sits on a small white tile on the navy bar. */
+    .brand-logo-chip { display: inline-flex; align-items: center; background: #fff; border-radius: 6px; padding: 4px 8px; }
+    .brand-logo-chip img { height: 30px; width: auto; display: block; }
+    .top-nav .brand-divider { width: 1px; height: 24px; background: rgba(255,255,255,0.3); }
 
     .top-nav .nav-links {
         display: flex;
@@ -123,64 +125,29 @@ unset($env_settings);
 
     /* ── Hero ───────────────────────────────────────────────────────── */
     .hero {
-        background: linear-gradient(135deg, #1A3A5C 0%, #14526E 60%, #0D7377 100%);
+        background: #E6E8E2;   /* one flat colour, the same as the sections below */
         padding: 80px 0 60px;
         overflow: hidden;
         position: relative;
     }
 
-    .hero::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background:
-            radial-gradient(ellipse at 70% 50%, rgba(13,115,119,0.25) 0%, transparent 60%),
-            radial-gradient(ellipse at 10% 80%, rgba(212,160,23,0.12) 0%, transparent 50%);
-    }
 
-    .hero-eyebrow {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(13,115,119,0.35);
-        border: 1px solid rgba(13,115,119,0.6);
-        color: #7DD3D6;
-        font-size: 0.78rem;
-        font-weight: 600;
-        letter-spacing: 0.8px;
-        text-transform: uppercase;
-        padding: 6px 14px;
-        border-radius: 20px;
-        margin-bottom: 22px;
-    }
+    /* Heading face: Libre Franklin, self-hosted (assets/fonts). */
+    @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                 src: url("assets/fonts/libre-franklin-800-latin.woff2") format("woff2");
+                 unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                 src: url("assets/fonts/libre-franklin-800-latin-ext.woff2") format("woff2");
+                 unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+2C60-2C7F, U+A720-A7FF; }
 
     .hero h1 {
-        font-size: clamp(1.8rem, 4vw, 2.9rem);
+        font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
+        font-size: clamp(2.4rem, 4.6vw, 4.1rem);
         font-weight: 800;
-        color: #fff;
-        line-height: 1.15;
-        margin-bottom: 8px;
-    }
-
-    .hero h1 .spts-abbr {
-        color: #D4A017;
-        font-size: 0.65em;
-        font-weight: 700;
-        background: rgba(212,160,23,0.15);
-        border: 1px solid rgba(212,160,23,0.35);
-        border-radius: 6px;
-        padding: 2px 10px;
-        vertical-align: middle;
-        margin-left: 8px;
-        letter-spacing: 1px;
-    }
-
-    .hero .subtitle {
-        font-size: 1rem;
-        color: rgba(255,255,255,0.72);
-        line-height: 1.6;
-        margin-bottom: 36px;
-        max-width: 480px;
+        letter-spacing: -0.03em;
+        color: #1A3A5C;
+        line-height: 1.02;
+        margin-bottom: 18px;
     }
 
     .hero-cta {
@@ -208,13 +175,12 @@ unset($env_settings);
         border-color: #0a5e62;
         color: #fff;
         transform: translateY(-1px);
-        box-shadow: 0 6px 20px rgba(13,115,119,0.4);
     }
 
     .btn-hero-secondary {
         background: transparent;
-        color: rgba(255,255,255,0.88);
-        border: 2px solid rgba(255,255,255,0.35);
+        color: #1A3A5C;
+        border: 2px solid rgba(26,58,92,0.35);
         font-weight: 600;
         font-size: 0.92rem;
         padding: 13px 28px;
@@ -226,9 +192,9 @@ unset($env_settings);
         gap: 8px;
     }
     .btn-hero-secondary:hover {
-        background: rgba(255,255,255,0.1);
-        border-color: rgba(255,255,255,0.7);
-        color: #fff;
+        background: rgba(26,58,92,0.06);
+        border-color: #1A3A5C;
+        color: #1A3A5C;
     }
 
     /* ── Mockup Image ────────────────────────────────────────────────── */
@@ -245,29 +211,9 @@ unset($env_settings);
         max-width: 580px;
         border-radius: 12px;
         box-shadow:
-            0 0 0 1px rgba(255,255,255,0.12),
-            0 24px 80px rgba(0,0,0,0.55),
-            0 8px 24px rgba(0,0,0,0.35);
-        transform: perspective(1000px) rotateY(-6deg) rotateX(3deg);
-        transition: transform 0.4s ease;
-    }
-
-    .hero-mockup-img:hover {
-        transform: perspective(1000px) rotateY(-2deg) rotateX(1deg);
-    }
-
-    /* Glow behind mockup */
-    .hero-mockup-wrapper::before {
-        content: '';
-        position: absolute;
-        width: 70%;
-        height: 70%;
-        background: radial-gradient(ellipse, rgba(13,115,119,0.45) 0%, transparent 70%);
-        border-radius: 50%;
-        z-index: 0;
-        right: 10%;
-        top: 15%;
-        filter: blur(30px);
+            0 0 0 1px rgba(0,0,0,0.06),
+            0 24px 60px rgba(0,0,0,0.18),
+            0 8px 24px rgba(0,0,0,0.10);
     }
 
     .hero-mockup-img {
@@ -275,30 +221,71 @@ unset($env_settings);
         z-index: 1;
     }
 
+    .hero-lead { font-size: 1.15rem; line-height: 1.55; color: #475569; margin: 0 0 30px; max-width: 30em; }
+
+    /* Dark theme: the hero takes the same dark colour as the sections. */
+    [data-bs-theme="dark"] .hero-lead { color: #CBD5E1; }
+    [data-bs-theme="dark"] .hero { background: #0F172A; }
+    [data-bs-theme="dark"] .hero h1 { color: #F1F5F9; }
+    [data-bs-theme="dark"] .btn-hero-secondary { color: #E2E8F0; border-color: rgba(226,232,240,0.35); }
+    [data-bs-theme="dark"] .btn-hero-secondary:hover { color: #fff; border-color: rgba(226,232,240,0.7); background: rgba(255,255,255,0.06); }
+
+    /* ── How it works + who uses it (one panel, two columns) ─────────── */
+    .overview { padding: 56px 0 72px; }
+    .overview-panel {
+        display: grid; grid-template-columns: 1fr 1fr;
+        background: #fff; border: 1px solid #DCDFD7; border-radius: 14px;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -22px rgba(0,0,0,0.16);
+    }
+    .overview-col { padding: 36px 40px; }
+    .overview-col + .overview-col { border-left: 1px solid #E6E8E2; }
+    .overview .section-title { font-size: clamp(1.45rem, 2vw, 1.8rem); }
+    .overview .section-sub { margin-bottom: 22px; }
+    .overview-list { list-style: none; margin: 0; padding: 0; }
+    .overview-list li { display: flex; gap: 16px; align-items: flex-start; padding: 16px 0; border-top: 1px solid #ECEEE8; }
+    .overview-list h3 { font-size: 1rem; font-weight: 700; color: #1A3A5C; margin: 2px 0 4px; }
+    .overview-list p { font-size: 0.87rem; color: #55606B; line-height: 1.6; margin: 0; }
+    .ov-mark { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; font-size: 1.05rem; }
+    .ov-num { background: #1A3A5C; color: #fff; font-weight: 800; font-size: 0.95rem; }
+    @media (max-width: 991.98px) {
+        .overview-panel { grid-template-columns: 1fr; }
+        .overview-col + .overview-col { border-left: 0; border-top: 1px solid #E6E8E2; }
+    }
+    @media (max-width: 575.98px) { .overview-col { padding: 26px 20px; } }
+    [data-bs-theme="dark"] .overview-panel { background: #1E293B; border-color: #334155; box-shadow: none; }
+    [data-bs-theme="dark"] .overview-col + .overview-col { border-color: #334155; }
+    [data-bs-theme="dark"] .overview-list li { border-color: #334155; }
+    [data-bs-theme="dark"] .overview-list h3 { color: #E2E8F0 !important; }
+    [data-bs-theme="dark"] .overview-list p { color: #94A3B8 !important; }
+    [data-bs-theme="dark"] .ov-num { background: #0D7377; color: #fff !important; }
+    .ov-student  { background: #EAF0F8; color: #2563EB; }
+    .ov-lecturer { background: #E0F4F4; color: #0D7377; }
+    .ov-admin    { background: #F1F2EE; color: #333333; }
+    /* Dark theme: deep tints with bright icons, so the icons stay crisp. */
+    [data-bs-theme="dark"] .ov-student  { background: rgba(37,99,235,0.18); }
+    [data-bs-theme="dark"] .ov-lecturer { background: rgba(13,115,119,0.25); }
+    [data-bs-theme="dark"] .ov-admin    { background: rgba(148,163,184,0.16); }
+    [data-bs-theme="dark"] .ov-student .bi  { color: #93B4F5 !important; }
+    [data-bs-theme="dark"] .ov-lecturer .bi { color: #5FD4D8 !important; }
+    [data-bs-theme="dark"] .ov-admin .bi    { color: #E2E8F0 !important; }
+
     /* ── How It Works ────────────────────────────────────────────────── */
     .section-how {
-        background: #fff;
+        background: #E6E8E2;
         padding: 72px 0;
     }
 
-    .section-label {
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        text-transform: uppercase;
-        color: #0D7377;
-        margin-bottom: 8px;
-    }
-
     .section-title {
-        font-size: 1.75rem;
+        font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
+        font-size: clamp(1.7rem, 2.6vw, 2.3rem);
         font-weight: 800;
+        letter-spacing: -0.02em;
         color: #1A3A5C;
         margin-bottom: 8px;
     }
 
     .section-sub {
-        color: #6C757D;
+        color: #4F5862;   /* 4.5:1+ on the #E6E8E2 section background */
         font-size: 0.95rem;
         margin-bottom: 0;
     }
@@ -346,7 +333,7 @@ unset($env_settings);
 
     /* ── Role Cards ──────────────────────────────────────────────────── */
     .section-roles {
-        background: #F0F4F8;
+        background: #E6E8E2;
         padding: 72px 0;
     }
 
@@ -391,16 +378,16 @@ unset($env_settings);
 
     /* ── Footer ──────────────────────────────────────────────────────── */
     footer {
-        background: #122840;
-        color: rgba(255,255,255,0.55);
+        background: #E6E8E2;   /* same flat colour as the rest of the page */
+        color: #475569;
         padding: 28px 0;
         text-align: center;
-        border-top: 3px solid #0D7377;
+        border-top: 1px solid #CDD1C8;
     }
 
     footer .footer-brand {
         font-size: 0.88rem;
-        color: rgba(255,255,255,0.8);
+        color: #1A3A5C;
         font-weight: 600;
         margin-bottom: 4px;
     }
@@ -408,6 +395,9 @@ unset($env_settings);
     footer .footer-copy {
         font-size: 0.76rem;
     }
+
+    [data-bs-theme="dark"] footer { border-top-color: #1F2B3D; color: #94A3B8; }
+    [data-bs-theme="dark"] footer .footer-brand { color: #E2E8F0; }
 
     /* ── Responsive ──────────────────────────────────────────────────── */
     @media (max-width: 767px) {
@@ -422,7 +412,6 @@ unset($env_settings);
         .top-nav .nav-links a { padding: 6px 12px; white-space: nowrap; }
     }
     @media (max-width: 479.98px) {
-        .top-nav .brand-long { display: none; }
     }
 </style>
 </head>
@@ -435,8 +424,9 @@ unset($env_settings);
 <!-- ── Navbar ────────────────────────────────────────────────────────────── -->
 <nav class="top-nav">
     <div class="brand">
-        <i class="bi bi-mortarboard-fill me-2"></i>
-        SPTS<span class="brand-long"> — <span>Nilai University</span></span>
+        <span class="brand-logo-chip"><img src="assets/images/nilai_logo_nav.png" alt="Nilai University" width="66" height="30"></span>
+        <span class="brand-divider" aria-hidden="true"></span>
+        SPTS
     </div>
     <div class="nav-links">
         <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode">
@@ -461,20 +451,12 @@ unset($env_settings);
 
             <!-- Left: Text + CTAs -->
             <div class="col-lg-5">
-                <div class="hero-eyebrow">
-                    <i class="bi bi-mortarboard"></i>
-                    Department of Computing & Data Sciences
-                </div>
 
                 <h1>
                     Student Performance<br>Tracking System
-                    <span class="spts-abbr">SPTS</span>
                 </h1>
+                <p class="hero-lead">Track marks, results and early warnings in one place.</p>
 
-                <p class="subtitle">
-                    Centralised assessment tracking and weighted scoring for the
-                    Department of Computing &amp; Data Sciences.
-                </p>
 
                 <div class="hero-cta">
                     <a href="auth/login.php" class="btn-hero-primary">
@@ -504,123 +486,53 @@ unset($env_settings);
 </section>
 
 
-<!-- ── How It Works ──────────────────────────────────────────────────────── -->
-<section class="section-how">
+<!-- ── How it works + who uses it: one compact, two-column panel ───────── -->
+<section class="section-how overview">
     <div class="container">
-        <div class="mb-5">
-            <div class="section-label">How It Works</div>
-            <h2 class="section-title">Three steps. One system.</h2>
-            <p class="section-sub">From mark entry to academic insight — all in one place.</p>
-        </div>
-
-        <div class="row g-4">
-
-            <!-- Step 1: Enter Marks -->
-            <div class="col-md-4">
-                <div class="feature-card">
-                    <div class="feature-icon-wrap" style="background:#EAF4FB;">
-                        <i class="bi bi-grid-3x3-gap-fill" style="color:#1A3A5C; font-size:1.5rem;"></i>
-                    </div>
-                    <h5>Enter Marks via Grid</h5>
-                    <p>
-                        Lecturers fill in the inline mark-entry grid — assignment, midterm,
-                        final exam and attendance — and save all rows in a single click.
-                        Bulk CSV upload is also available.
-                    </p>
-                </div>
+        <div class="overview-panel">
+            <div class="overview-col">
+                <h2 class="section-title">Three steps. One system.</h2>
+                <p class="section-sub">From mark entry to academic insight — all in one place.</p>
+                <ol class="overview-list">
+                    <li>
+                        <span class="ov-mark ov-num">1</span>
+                        <div><h3>Enter Marks via Grid</h3>
+                        <p>Lecturers fill in the inline mark-entry grid — assignment, midterm, final exam and attendance — and save all rows in a single click. Bulk CSV upload is also available.</p></div>
+                    </li>
+                    <li>
+                        <span class="ov-mark ov-num">2</span>
+                        <div><h3>Weighted Score Computed</h3>
+                        <p>The system instantly applies each subject's own weights for assignment, midterm, final exam and attendance (20/30/40/10 by default) and classifies each student as Excellent, Pass, At Risk, or Fail.</p></div>
+                    </li>
+                    <li>
+                        <span class="ov-mark ov-num">3</span>
+                        <div><h3>View Results &amp; What-If</h3>
+                        <p>Students view their live grade summary, download a formatted academic transcript, and use the What-If Calculator to simulate different final exam scores before the semester ends.</p></div>
+                    </li>
+                </ol>
             </div>
 
-            <!-- Step 2: Automated Scoring -->
-            <div class="col-md-4">
-                <div class="feature-card">
-                    <div class="feature-icon-wrap" style="background:#E0F4F4;">
-                        <i class="bi bi-cpu-fill" style="color:#0D7377; font-size:1.5rem;"></i>
-                    </div>
-                    <h5>Weighted Score Computed</h5>
-                    <p>
-                        The system instantly applies each subject's own weights for
-                        assignment, midterm, final exam and attendance (20/30/40/10 by default)
-                        and classifies each student as Excellent, Pass, At Risk, or Fail.
-                    </p>
-                </div>
+            <div class="overview-col">
+                <h2 class="section-title">Three roles. One platform.</h2>
+                <p class="section-sub">Each user sees only what is relevant to their role.</p>
+                <ul class="overview-list">
+                    <li>
+                        <span class="ov-mark ov-student"><i class="bi bi-mortarboard"></i></span>
+                        <div><h3>Students</h3>
+                        <p>View your official marks, track your academic status across all subjects, download a formatted transcript, and simulate exam scenarios with the What-If Calculator.</p></div>
+                    </li>
+                    <li>
+                        <span class="ov-mark ov-lecturer"><i class="bi bi-person-badge"></i></span>
+                        <div><h3>Lecturers</h3>
+                        <p>Enter and update marks using the inline grid or bulk CSV upload. Monitor class-level performance summaries and review the full audit trail of every mark change.</p></div>
+                    </li>
+                    <li>
+                        <span class="ov-mark ov-admin"><i class="bi bi-shield-lock"></i></span>
+                        <div><h3>Administrators</h3>
+                        <p>Manage subjects, student accounts and lecturer assignments. View the analytics dashboard with live performance distribution charts across all enrolled subjects.</p></div>
+                    </li>
+                </ul>
             </div>
-
-            <!-- Step 3: View Results -->
-            <div class="col-md-4">
-                <div class="feature-card">
-                    <div class="feature-icon-wrap" style="background:#FFF8E1;">
-                        <i class="bi bi-calculator-fill" style="color:#D4A017; font-size:1.5rem;"></i>
-                    </div>
-                    <h5>View Results &amp; What-If</h5>
-                    <p>
-                        Students view their live grade summary, download a formatted
-                        academic transcript, and use the What-If Calculator to simulate
-                        different final exam scores before the semester ends.
-                    </p>
-                </div>
-            </div>
-
-        </div>
-    </div>
-</section>
-
-
-<!-- ── Role Cards ────────────────────────────────────────────────────────── -->
-<section class="section-roles">
-    <div class="container">
-        <div class="mb-5">
-            <div class="section-label">Who Uses SPTS</div>
-            <h2 class="section-title">Three roles. One platform.</h2>
-            <p class="section-sub">Each user sees only what is relevant to their role.</p>
-        </div>
-
-        <div class="row g-4">
-
-            <!-- Student -->
-            <div class="col-md-4">
-                <div class="role-card">
-                    <div class="role-icon" style="background:#EAF0F8;">
-                        <i class="bi bi-mortarboard" style="font-size:1.8rem; color:#2563eb;"></i>
-                    </div>
-                    <h5>Students</h5>
-                    <p>
-                        View your official marks, track your academic status across all subjects,
-                        download a formatted transcript, and simulate exam scenarios with
-                        the What-If Calculator.
-                    </p>
-                </div>
-            </div>
-
-            <!-- Lecturer -->
-            <div class="col-md-4">
-                <div class="role-card">
-                    <div class="role-icon" style="background:#E0F4F4;">
-                        <i class="bi bi-person-badge" style="color:#0D7377;"></i>
-                    </div>
-                    <h5>Lecturers</h5>
-                    <p>
-                        Enter and update marks using the inline grid or bulk CSV upload.
-                        Monitor class-level performance summaries and review the full
-                        audit trail of every mark change.
-                    </p>
-                </div>
-            </div>
-
-            <!-- Admin -->
-            <div class="col-md-4">
-                <div class="role-card">
-                    <div class="role-icon" style="background:#F5F5F5;">
-                        <i class="bi bi-shield-lock" style="color:#333;"></i>
-                    </div>
-                    <h5>Administrators</h5>
-                    <p>
-                        Manage subjects, student accounts and lecturer assignments.
-                        View the analytics dashboard with live performance distribution
-                        charts across all enrolled subjects.
-                    </p>
-                </div>
-            </div>
-
         </div>
     </div>
 </section>
