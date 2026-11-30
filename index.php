@@ -32,7 +32,7 @@ unset($env_settings);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="assets/css/app.css?v=11" rel="stylesheet">
+    <link href="assets/css/app.css?v=13" rel="stylesheet">
     <link rel="icon" href="assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
@@ -378,29 +378,6 @@ unset($env_settings);
         margin-bottom: 18px;
     }
 
-    /* ── Footer ──────────────────────────────────────────────────────── */
-    footer {
-        background: #E6E8E2;   /* same flat colour as the rest of the page */
-        color: #475569;
-        padding: 28px 0;
-        text-align: center;
-        border-top: 1px solid #CDD1C8;
-    }
-
-    footer .footer-brand {
-        font-size: 0.88rem;
-        color: #1A3A5C;
-        font-weight: 600;
-        margin-bottom: 4px;
-    }
-
-    footer .footer-copy {
-        font-size: 0.76rem;
-    }
-
-    [data-bs-theme="dark"] footer { border-top-color: #1F2B3D; color: #94A3B8; }
-    [data-bs-theme="dark"] footer .footer-brand { color: #E2E8F0; }
-
     /* ── Responsive ──────────────────────────────────────────────────── */
     @media (max-width: 767px) {
         .hero { padding: 50px 0 40px; }
@@ -542,17 +519,7 @@ unset($env_settings);
 
 
 <!-- ── Footer ────────────────────────────────────────────────────────────── -->
-<footer>
-    <div class="container">
-        <p class="footer-brand mb-1">
-            <i class="bi bi-mortarboard-fill me-1"></i>
-            Student Performance Tracking Web System Using Weighted Scoring Model
-        </p>
-        <p class="footer-copy mb-0">
-            © 2026 Nilai University — Department of Computing and Data Sciences — EC2320 Summative Project · <a href="auth/privacy.php" style="color:inherit; text-decoration:underline;">Privacy notice</a>
-        </p>
-    </div>
-</footer>
+<?php $footer_base = ''; require __DIR__ . '/includes/site_footer.php'; ?>
 
 <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="assets/js/theme-toggle.js"></script>

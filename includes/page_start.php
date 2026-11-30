@@ -46,14 +46,15 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=11" rel="stylesheet">
+    <link href="../assets/css/app.css?v=13" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
     <style>
         *, *::before, *::after { box-sizing: border-box; }
-        body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; color: #1A1A2E; margin: 0; padding: 0; overflow-x: hidden; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; color: #1A1A2E; margin: 0; padding: 0; overflow-x: hidden;
+               min-height: 100vh; display: flex; flex-direction: column; }
         .bg-logo { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80vw; height: 80vh; background-image: url('../assets/images/nilai_logo.png'); background-size: contain; background-repeat: no-repeat; background-position: center; opacity: 0.08; pointer-events: none; z-index: 99; filter: grayscale(100%); }
 
         /* Light chrome: white topbar, soft-gray sidebar. Teal (#0D7377) only
@@ -69,7 +70,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
         .topbar .theme-toggle:hover { background: #F1F5F9; }
         .avatar { background: #0D7377; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600; color: white; }
 
-        .layout-wrapper { display: flex; margin-top: 60px; min-height: calc(100vh - 60px); position: relative; z-index: 100; }
+        .layout-wrapper { display: flex; margin-top: 60px; flex: 1 0 auto; position: relative; z-index: 100; }
         .sidebar { width: 240px; background: #F8FAFC; border-right: 1px solid #E5E9F0; flex-shrink: 0; position: fixed; height: calc(100vh - 60px); overflow-y: auto; display: flex; flex-direction: column; justify-content: space-between; z-index: 1020; }
         .sidebar-nav { padding-top: 16px; }
         .nav-item { padding: 12px 24px 12px 21px; color: #475569; border-left: 3px solid transparent; display: flex; align-items: center; gap: 12px; text-decoration: none; font-size: 0.9rem; font-weight: 500; transition: background 0.15s, color 0.15s; }

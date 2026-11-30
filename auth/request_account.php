@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=11" rel="stylesheet">
+    <link href="../assets/css/app.css?v=13" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -217,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         [data-bs-theme="dark"] .request-card { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); }
     </style>
 </head>
-<body>
+<body class="has-site-footer">
 
 <div class="bg-logo"></div>
 
@@ -321,9 +321,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
     <div class="login-foot">
         <a href="login.php?portal=staff" class="link-custom"><i class="bi bi-arrow-left me-1"></i>Back to Staff Sign-in</a>
-        <p>&copy; 2026 Student Performance Tracking System · Nilai University</p>
     </div>
 </div>
+<?php require '../includes/site_footer.php'; ?>
 
 <script src="../assets/js/theme-toggle.js"></script>
 <script src="../assets/js/app.js?v=4"></script>

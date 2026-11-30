@@ -23,7 +23,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=11" rel="stylesheet">
+    <link href="../assets/css/app.css?v=13" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -43,7 +43,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
         [data-bs-theme="dark"] .table th { background: rgba(255,255,255,0.04); }
     </style>
 </head>
-<body>
+<body class="has-site-footer">
 
 <button type="button" class="theme-toggle theme-toggle-floating" onclick="toggleTheme()" title="Toggle dark mode">
     <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
@@ -108,6 +108,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
         <a href="<?php echo h($back); ?>" class="link-custom"><i class="bi bi-arrow-left me-1"></i><?php echo isset($_SESSION['user_id']) ? 'Back to Home' : 'Back to Sign-in'; ?></a>
     </div>
 </main>
+<?php require '../includes/site_footer.php'; ?>
 
 <script src="../assets/js/theme-toggle.js"></script>
 <script src="../assets/js/app.js?v=4"></script>

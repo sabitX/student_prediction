@@ -35,12 +35,12 @@ if (!isset($_SESSION['user_id'])) {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=11" rel="stylesheet">
+    <link href="../assets/css/app.css?v=13" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
 </head>
-<body class="d-flex align-items-center justify-content-center min-vh-100" style="background:#E6E8E2">
+<body class="d-flex align-items-center justify-content-center min-vh-100 has-site-footer" style="background:#E6E8E2">
     <div class="text-center">
         <h4 class="mb-3">Log out of SPTS?</h4>
         <form method="POST">
@@ -49,5 +49,6 @@ if (!isset($_SESSION['user_id'])) {
             <a href="javascript:history.back()" class="btn btn-outline-secondary px-4 ms-2">Cancel</a>
         </form>
     </div>
+<?php require '../includes/site_footer.php'; ?>
 </body>
 </html>

@@ -444,3 +444,66 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
 [data-bs-theme="dark"] .stat-card .text-green  { color: #34D399; }
 [data-bs-theme="dark"] .stat-card .text-yellow { color: #FBBF24; }
 [data-bs-theme="dark"] .stat-card .text-red    { color: #F87171; }
+
+/* ── Site footer on every page (includes/site_footer.php) ─────────────
+   Brand | copyright | links on one line; stacked below 992px. Uses
+   .container-lg, not .container: dark-mode.css recolours all text inside
+   .container, which would flatten the footer's grey hierarchy. */
+.site-footer {
+    position: relative;
+    z-index: 100;              /* above the fixed watermark */
+    width: 100%;
+    flex-shrink: 0;
+    background: #E6E8E2;
+    color: #55606B;
+    padding: 24px 0;
+    border-top: 1px solid #CDD1C8;
+    font-family: 'Inter', system-ui, sans-serif;
+    text-align: left;
+}
+.site-footer-inner { display: flex; align-items: center; gap: 16px 40px; }
+.site-footer-brand { display: inline-flex; align-items: center; gap: 12px; color: #1A3A5C; text-decoration: none; flex-shrink: 0; text-align: left; }
+.site-footer-brand:hover { color: #1A3A5C; }
+.site-footer-logo { display: inline-flex; align-items: center; background: #FFFFFF; border-radius: 6px; padding: 4px 8px; }
+.site-footer-logo img { height: 26px; width: auto; display: block; }
+.site-footer-divider { width: 1px; height: 26px; background: #CDD1C8; }
+.site-footer-name { font-weight: 800; font-size: 1rem; letter-spacing: 0.4px; line-height: 1.15; }
+.site-footer-name small { display: block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.1px; color: #55606B; }
+.site-footer-copy { flex: 1; min-width: 0; font-size: 0.85rem; }
+.site-footer-copy p { margin: 0; font-size: inherit; line-height: 1.5; color: inherit; }
+.site-footer-copy .site-footer-project { font-size: 0.75rem; margin-top: 2px; }
+.site-footer-links { display: flex; align-items: center; flex-shrink: 0; }
+.site-footer-links a { color: #1A3A5C; font-weight: 700; font-size: 0.88rem; text-decoration: none; padding: 2px 14px; border-left: 1px solid #CDD1C8; }
+.site-footer-links a:first-child { border-left: 0; padding-left: 0; }
+.site-footer-links a:last-child { padding-right: 0; }
+.site-footer-links a:hover { color: #0D7377; text-decoration: underline; }
+@media (max-width: 991.98px) {
+    .site-footer-inner { flex-direction: column; text-align: center; }
+    .site-footer-copy { flex: none; }
+}
+[data-bs-theme="dark"] .site-footer { background: #0F172A; border-top-color: #1F2B3D; color: #94A3B8; }
+[data-bs-theme="dark"] .site-footer-brand,
+[data-bs-theme="dark"] .site-footer-brand:hover { color: #E2E8F0; }
+[data-bs-theme="dark"] .site-footer-name small { color: #94A3B8; }
+[data-bs-theme="dark"] .site-footer-divider { background: #334155; }
+[data-bs-theme="dark"] .site-footer-links a { color: #E2E8F0; border-left-color: #334155; }
+[data-bs-theme="dark"] .site-footer-links a:hover { color: #5FD4D8; }
+
+/* Signed-in pages: the page is a column (layout, then footer), so on a
+   short page the footer sits at the bottom of the screen; on desktop it
+   starts right of the fixed sidebar. */
+.site-footer-app { margin-left: 240px; width: auto; }
+.site-footer-app .site-footer-inner { max-width: none; padding-left: 32px; padding-right: 32px; }   /* same edges as .main-content */
+@media (max-width: 991.98px) {
+    .site-footer-app { margin-left: 0; }
+    .site-footer-app .site-footer-inner { padding-left: 16px; padding-right: 16px; }
+}
+
+/* Single-card pages (sign-in, requests, Contact Admin, 404 ...) centre the
+   card in a flex body: stack card and footer, keep the card centred in the
+   space above, and let the footer run to the bottom edge. */
+body.has-site-footer { flex-direction: column; padding-bottom: 0; }
+body.has-site-footer > :not(.site-footer) { margin-top: auto; margin-bottom: auto; }
+body.has-site-footer > .site-footer { margin-top: 32px; }
+
+@media print { .site-footer { display: none !important; } }

@@ -117,7 +117,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=11" rel="stylesheet">
+    <link href="../assets/css/app.css?v=13" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -285,7 +285,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         .divider:not(:empty)::after { margin-left: .25em; }
     </style>
 </head>
-<body>
+<body class="has-site-footer">
 
 <div class="bg-logo"></div>
 
@@ -419,11 +419,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             </a>
         </div>
 
-        <div class="text-center mt-3">
-            <small class="text-muted" style="font-size: 0.7rem;">
-                &copy; 2026 Student Performance Tracking System<br>Nilai University
-            </small>
-        </div>
 
     </div>
 </div>
@@ -454,6 +449,7 @@ function previewAcademicLevel() {
 }
 document.getElementById('studentIdField').addEventListener('input', previewAcademicLevel);
 </script>
+<?php require '../includes/site_footer.php'; ?>
 <script src="../assets/js/theme-toggle.js"></script>
 <script src="../assets/js/app.js?v=4"></script>
 </body>

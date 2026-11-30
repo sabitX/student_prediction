@@ -1,5 +1,6 @@
     </main>
 </div>
+<?php $footer_base = '../'; $footer_class = 'site-footer-app'; require __DIR__ . '/site_footer.php'; ?>
 
 <script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="../assets/js/theme-toggle.js"></script>
