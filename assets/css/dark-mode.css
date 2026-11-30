@@ -85,11 +85,12 @@
    and class-based color rules alike. Excludes elements that carry
    their own intentional color (badges, pills, buttons, Bootstrap
    text-color utilities, form controls) so status/semantic colors
-   are preserved. */
-[data-bs-theme="dark"] .main-content *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
-[data-bs-theme="dark"] .container *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
-[data-bs-theme="dark"] .section-how *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
-[data-bs-theme="dark"] .section-roles *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *) {
+   are preserved. Icons and text inside a button keep the button's
+   colour too, or icons on light buttons turn white and vanish. */
+[data-bs-theme="dark"] .main-content *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="btn"] *):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
+[data-bs-theme="dark"] .container *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="btn"] *):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
+[data-bs-theme="dark"] .section-how *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="btn"] *):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *),
+[data-bs-theme="dark"] .section-roles *:not([style*="background"]):not([class*="text-"]):not([class*="btn"]):not([class*="btn"] *):not([class*="badge"]):not([class*="pill"]):not(input):not(select):not(textarea):not(option):not(.icon-wrap *):not(.feature-icon-wrap *):not(.role-icon *) {
     color: #E2E8F0 !important;
 }
 
