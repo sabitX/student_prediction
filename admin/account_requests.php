@@ -121,16 +121,16 @@ function approve_account_request($conn, array $req, $admin_id) {
         }
 
         if ($error === '') {
-            $sent = send_mail($req['personal_email'], $req['full_name'], "Your SPTS $role account is ready",
-                "Hello {$req['full_name']},\n\n"
-              . "Your $role account on the Student Performance Tracking System (Nilai University) has been approved.\n\n"
-              . "Sign in here: " . login_url_for($role) . "\n"
-              . "Email: {$req['email']}\n"
-              . "Temporary password: $temp\n\n"
-              . "You'll be asked to choose your own password the first time you sign in. "
-              . "You can change it again at any time from Change Password in the menu.\n\n"
-              . "If you didn't ask for this account, please contact the administrator.\n\n"
-              . "— SPTS, Nilai University");
+            $sent = send_mail($req['personal_email'], $req['full_name'], "Your SPTS $role account is ready", [
+                'preheader'  => 'Your account was approved. Your sign-in details are inside.',
+                'heading'    => "Your $role account is ready",
+                'greeting'   => "Hello {$req['full_name']},",
+                'paragraphs' => ["Your $role account on the Student Performance Tracking System (Nilai University) has been approved. Sign in with these details:"],
+                'details'    => [['Email', $req['email']], ['Temporary password', $temp, true]],
+                'buttons'    => [['label' => 'Sign in to SPTS', 'url' => login_url_for($role), 'text' => 'Sign in here']],
+                'after'      => ["You'll be asked to choose your own password the first time you sign in. You can change it again at any time from Change Password in the menu."],
+                'note'       => "If you didn't ask for this account, please contact the administrator.",
+            ]);
 
             if ($sent) {
                 $success = "Account created for {$req['full_name']}. Their sign-in details were emailed to {$req['personal_email']}.";
@@ -216,12 +216,14 @@ if (isset($_POST['request_id'])) {
                 notify_mark_group_read($conn, "acct_req:$request_id");
                 audit_log($conn, 'Account request rejected', "Request from {$req['full_name']} ({$req['email']})" . ($reason ? " | Reason: $reason" : ''));
 
-                send_mail($req['personal_email'], $req['full_name'], 'Your SPTS account request',
-                    "Hello {$req['full_name']},\n\n"
-                  . "Your request for a " . ($req['role'] === 'student' ? 'student' : 'lecturer') . " account on the Student Performance Tracking System was not approved."
-                  . ($reason ? "\n\nReason: $reason" : '')
-                  . "\n\nIf you think this is a mistake, please contact the administrator.\n\n"
-                  . "— SPTS, Nilai University");
+                send_mail($req['personal_email'], $req['full_name'], 'Your SPTS account request', [
+                    'heading'    => 'About your account request',
+                    'greeting'   => "Hello {$req['full_name']},",
+                    'paragraphs' => ["Your request for a " . ($req['role'] === 'student' ? 'student' : 'lecturer') . " account on the Student Performance Tracking System was not approved."],
+                    'details'    => $reason ? [['Reason', $reason]] : [],
+                    'lead'       => ['If you think this is a mistake, please contact the administrator.'],
+                    'buttons'    => [['label' => 'Contact the administrator', 'url' => app_url('/auth/contact_admin.php'), 'style' => 'secondary']],
+                ]);
                 $success = "Request from {$req['full_name']} rejected.";
             }
         }

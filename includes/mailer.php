@@ -8,6 +8,10 @@
 //
 // send_mail() returns true when the server accepted the message. It never
 // throws: callers fall back to showing the information to the admin.
+// $body is either plain text or a message array for the branded layout
+// (includes/mail_template.php), which is sent as HTML plus plain text.
+
+require_once __DIR__ . '/mail_template.php';
 
 // Full link to a page of the app for emails, e.g. app_url('/auth/login.php'):
 // APP_URL from env.php if set, otherwise worked out from this request.
@@ -24,27 +28,16 @@ function app_url($path) {
 // then shows the password to the admin only if this failed.
 function send_temporary_password_mail($email, $name, $role, $temp_password) {
     $login = app_url('/auth/login.php' . ($role === 'student' ? '' : '?portal=staff'));
-    return send_mail($email, $name, 'Your SPTS password has been reset',
-        "Hello $name,
-
-"
-      . "An administrator has reset your password on the Student Performance Tracking System (Nilai University).
-
-"
-      . "Sign in here: $login
-"
-      . "Email: $email
-"
-      . "Temporary password: $temp_password
-
-"
-      . "Your old password no longer works. You'll be asked to choose your own password as soon as you sign in.
-
-"
-      . "If you didn't ask for this, contact the admin office straight away.
-
-"
-      . "— SPTS, Nilai University");
+    return send_mail($email, $name, 'Your SPTS password has been reset', [
+        'preheader'  => 'Your temporary password and sign-in link are inside.',
+        'heading'    => 'Your password has been reset',
+        'greeting'   => "Hello $name,",
+        'paragraphs' => ['An administrator has reset your password on the Student Performance Tracking System (Nilai University). Sign in with these details:'],
+        'details'    => [['Email', $email], ['Temporary password', $temp_password, true]],
+        'buttons'    => [['label' => 'Sign in to SPTS', 'url' => $login, 'text' => 'Sign in here']],
+        'after'      => ["Your old password no longer works. You'll be asked to choose your own password as soon as you sign in."],
+        'note'       => "If you didn't ask for this, contact the admin office straight away.",
+    ]);
 }
 
 function mail_is_configured() {
@@ -52,7 +45,7 @@ function mail_is_configured() {
 }
 
 // $attachments: [['name' => 'file.pdf', 'type' => 'application/pdf', 'data' => <bytes>], ...]
-function send_mail($to, $to_name, $subject, $body_text, array $attachments = []) {
+function send_mail($to, $to_name, $subject, $body, array $attachments = []) {
     if (!mail_is_configured() || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return false;
     }
@@ -119,22 +112,40 @@ function send_mail($to, $to_name, $subject, $body_text, array $attachments = [])
             'MIME-Version: 1.0',
         ];
         $b64 = fn($data) => rtrim(chunk_split(base64_encode($data), 76, "\r\n"));
-        if (!$attachments) {
-            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
-            $headers[] = 'Content-Transfer-Encoding: base64';
-            $message = implode("\r\n", $headers) . "\r\n\r\n" . $b64($body_text);
+        $text_part = fn($text) => "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($text);
+        // One MIME part (its headers, blank line, body); multiparts get a fresh boundary.
+        $multipart = function ($type, array $parts) {
+            $boundary = 'spts-' . bin2hex(random_bytes(12));
+            return "Content-Type: multipart/$type; boundary=\"$boundary\"\r\n\r\n"
+                 . implode('', array_map(fn($p) => "--$boundary\r\n$p\r\n", $parts)) . "--$boundary--";
+        };
+
+        if (is_array($body)) {
+            // Branded: plain text and HTML as alternatives; the HTML travels
+            // with the logo it shows (multipart/related, Content-ID). The logo
+            // has no file name, so mail apps don't list it as an attachment.
+            $content = $multipart('alternative', [
+                $text_part(mail_render_text($body)),
+                $multipart('related', [
+                    "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64(mail_render_html($body)),
+                    "Content-Type: image/png\r\nContent-Transfer-Encoding: base64\r\nContent-ID: <" . MAIL_LOGO_CID . ">\r\nContent-Disposition: inline\r\n\r\n"
+                        . $b64((string)@file_get_contents(mail_logo_file())),
+                ]),
+            ]);
         } else {
-            // multipart/mixed: the text, then each file.
-            $boundary  = 'spts-' . bin2hex(random_bytes(12));
-            $headers[] = "Content-Type: multipart/mixed; boundary=\"$boundary\"";
-            $parts = ["--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($body_text)];
+            $content = $text_part((string)$body);
+        }
+        if ($attachments) {
+            // multipart/mixed: the message, then each file.
+            $parts = [$content];
             foreach ($attachments as $file) {
                 $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string)$file['name']);
-                $parts[] = "--$boundary\r\nContent-Type: " . ($file['type'] ?? 'application/octet-stream') . "; name=\"$name\"\r\n"
+                $parts[] = "Content-Type: " . ($file['type'] ?? 'application/octet-stream') . "; name=\"$name\"\r\n"
                          . "Content-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"$name\"\r\n\r\n" . $b64($file['data']);
             }
-            $message = implode("\r\n", $headers) . "\r\n\r\n" . implode("\r\n", $parts) . "\r\n--$boundary--";
+            $content = $multipart('mixed', $parts);
         }
+        $message = implode("\r\n", $headers) . "\r\n" . $content;
         $ok = $send($message . "\r\n.", 250);
     }
 

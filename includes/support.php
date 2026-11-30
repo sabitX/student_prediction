@@ -154,15 +154,15 @@ function support_notify_admins($conn, $reference, array $form) {
     }
     $admins = mysqli_query($conn, "SELECT full_name, email FROM users WHERE role = 'admin'");
     while ($admin = mysqli_fetch_assoc($admins)) {
-        send_mail($admin['email'], $admin['full_name'], "Support request $reference: " . support_category_label($form['category']),
-            "Hello {$admin['full_name']},\n\n"
-          . "A " . $form['role'] . " has asked the administrator for help on SPTS.\n\n"
-          . "Reference: $reference\n"
-          . "Category: " . support_category_label($form['category']) . "\n"
-          . "Name: {$form['full_name']}\n\n"
-          . "Open Support Requests in the admin panel to see the details. "
-          . "Verify the person's identity before resetting any account.\n\n"
-          . "— SPTS, Nilai University");
+        send_mail($admin['email'], $admin['full_name'], "Support request $reference: " . support_category_label($form['category']), [
+            'heading'    => 'New support request',
+            'greeting'   => "Hello {$admin['full_name']},",
+            'paragraphs' => ["A " . $form['role'] . " has asked the administrator for help on SPTS."],
+            'details'    => [['Reference', $reference], ['Category', support_category_label($form['category'])], ['Name', $form['full_name']]],
+            'lead'       => ['Open Support Requests in the admin panel to see the details.'],
+            'buttons'    => [['label' => 'Open Support Requests', 'url' => app_url('/admin/support_requests.php')]],
+            'note'       => "Verify the person's identity before resetting any account.",
+        ]);
     }
 }
 

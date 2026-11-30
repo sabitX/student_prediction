@@ -198,25 +198,28 @@ function ew_send_notice($conn, array $ew, $lecturer_id, $lecturer_name, $semeste
     if ($a['level'] === 'ok' || $a['final_marked']) {
         return false;
     }
-    $lines = [];
-    foreach ($a['reasons'] as $r) {
-        $lines[] = '  - ' . $r['text'];
-    }
-    $body = "Hello {$ew['full_name']},\n\n"
-          . "Your lecturer, $lecturer_name, is letting you know that your marks so far in "
-          . "{$ew['subject_code']} {$ew['subject_name']} ($semester_name) point to a risk of not passing:\n\n"
-          . implode("\n", $lines) . "\n\n"
-          . "Projected total: " . ew_pct($a['projected']) . " (pass mark " . PASS_MARK . "%).\n"
-          . ($a['min_final'] !== null && $a['min_final'] <= 100 ? "Final exam score you need to pass: " . ew_pct($a['min_final']) . ".\n" : '')
-          . ($a['min_final'] !== null && $a['min_final'] > 100
-                ? "\nEven full marks in the final exam would not reach the pass mark, so please talk to your lecturer now about your options.\n"
-                : "\nThis is an early warning, not a result: there is still time to change it.\n")
-          . "  - Talk to your lecturer about the areas to work on.\n"
-          . "  - Book a mentoring session: " . app_url('/student/mentorship.php') . "\n"
-          . "  - See your outlook for every subject: " . app_url('/student/student_dashboard.php') . "\n\n"
-          . "— SPTS, Nilai University";
     $level = $a['level'] === 'critical' ? 'critical' : 'warning';
     $subject = ($level === 'critical' ? 'Urgent: ' : '') . "Early warning for {$ew['subject_code']} — {$ew['subject_name']}";
+    $out_of_reach = $a['min_final'] !== null && $a['min_final'] > 100;
+    $details = [['Projected total', ew_pct($a['projected']) . " (pass mark " . PASS_MARK . "%)"]];
+    if ($a['min_final'] !== null && $a['min_final'] <= 100) {
+        $details[] = ['Final exam score you need to pass', ew_pct($a['min_final'])];
+    }
+    $body = [
+        'preheader'  => "Your marks so far in {$ew['subject_code']} point to a risk of not passing. "
+                      . ($out_of_reach ? 'Please talk to your lecturer now.' : 'There is still time to change it.'),
+        'heading'    => ($level === 'critical' ? 'Urgent early warning: ' : 'Early warning: ') . $ew['subject_code'],
+        'greeting'   => "Hello {$ew['full_name']},",
+        'paragraphs' => ["Your lecturer, $lecturer_name, is letting you know that your marks so far in "
+                       . "{$ew['subject_code']} {$ew['subject_name']} ($semester_name) point to a risk of not passing."],
+        'alert'      => ['tone' => $level, 'title' => 'Why you are getting this', 'items' => array_column($a['reasons'], 'text')],
+        'details'    => $details,
+        'lead'       => [$out_of_reach
+                            ? 'Even full marks in the final exam would not reach the pass mark, so please talk to your lecturer now about your options.'
+                            : 'This is an early warning, not a result: there is still time to change it. Talk to your lecturer about the areas to work on, and book a mentoring session.'],
+        'buttons'    => [['label' => 'Book a mentoring session', 'url' => app_url('/student/mentorship.php')],
+                         ['label' => 'View my dashboard', 'url' => app_url('/student/student_dashboard.php'), 'text' => 'See your outlook for every subject', 'style' => 'secondary']],
+    ];
     if (!send_mail($ew['email'], $ew['full_name'], $subject, $body)) {
         return false;
     }

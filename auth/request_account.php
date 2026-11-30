@@ -81,19 +81,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             if (mail_is_configured()) {
                 $admins = mysqli_query($conn, "SELECT full_name, email FROM users WHERE role = 'admin'");
                 while ($admin = mysqli_fetch_assoc($admins)) {
-                    send_mail($admin['email'], $admin['full_name'], 'New lecturer account request',
-                        "Hello {$admin['full_name']},\n\n"
-                      . "{$form['full_name']} ({$form['department']}) has asked for a lecturer account on SPTS.\n\n"
-                      . "University email: {$form['email']}\n"
-                      . "Staff ID: " . ($staff_id ?? '—') . "\n\n"
-                      . "Please review it under Account Requests in the admin panel.\n\n"
-                      . "— SPTS, Nilai University");
+                    send_mail($admin['email'], $admin['full_name'], 'New lecturer account request', [
+                        'heading'    => 'New lecturer account request',
+                        'greeting'   => "Hello {$admin['full_name']},",
+                        'paragraphs' => ["{$form['full_name']} ({$form['department']}) has asked for a lecturer account on SPTS."],
+                        'details'    => [['University email', $form['email']], ['Staff ID', $staff_id ?? '—']],
+                        'lead'       => ['Please review it under Account Requests in the admin panel.'],
+                        'buttons'    => [['label' => 'Review account requests', 'url' => app_url('/admin/account_requests.php')]],
+                    ]);
                 }
-                send_mail($form['personal_email'], $form['full_name'], 'We received your SPTS account request',
-                    "Hello {$form['full_name']},\n\n"
-                  . "Thank you for your request for a lecturer account on the Student Performance Tracking System.\n\n"
-                  . "An administrator will review it. Once it is approved, we'll email your sign-in details to this address.\n\n"
-                  . "— SPTS, Nilai University");
+                send_mail($form['personal_email'], $form['full_name'], 'We received your SPTS account request', [
+                    'heading'    => 'We received your account request',
+                    'greeting'   => "Hello {$form['full_name']},",
+                    'paragraphs' => ['Thank you for your request for a lecturer account on the Student Performance Tracking System.',
+                                     "An administrator will review it. Once it is approved, we'll email your sign-in details to this address."],
+                ]);
             }
 
             $success = "Your request has been sent to the administrator. Once it's approved, your sign-in details will be emailed to "

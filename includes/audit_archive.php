@@ -118,13 +118,13 @@ function audit_archive_run($conn) {
 
             $sent = 0;
             foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT full_name, email FROM users WHERE role = 'admin'"), MYSQLI_ASSOC) as $admin) {
-                $ok = send_mail($admin['email'], $admin['full_name'], "SPTS audit log — $label",
-                    "Hello {$admin['full_name']},\n\n"
-                  . "Attached is the SPTS audit log for $label: " . count($logs) . " entries (every mark change and administrator action).\n\n"
-                  . "The system keeps the current month's entries only, so these have now been removed from the Audit Log page. "
-                  . "Please keep this PDF with your records.\n\n"
-                  . "— SPTS, Nilai University",
-                    [['name' => "SPTS_audit_log_$month.pdf", 'type' => 'application/pdf', 'data' => $pdf]]);
+                $ok = send_mail($admin['email'], $admin['full_name'], "SPTS audit log — $label", [
+                    'heading'    => "Audit log for $label",
+                    'greeting'   => "Hello {$admin['full_name']},",
+                    'paragraphs' => ["Attached is the SPTS audit log for $label: " . count($logs) . " entries (every mark change and administrator action)."],
+                    'details'    => [['Month', $label], ['Entries', (string)count($logs)], ['File', "SPTS_audit_log_$month.pdf"]],
+                    'after'      => ["The system keeps the current month's entries only, so these have now been removed from the Audit Log page. Please keep this PDF with your records."],
+                ], [['name' => "SPTS_audit_log_$month.pdf", 'type' => 'application/pdf', 'data' => $pdf]]);
                 if ($ok) $sent++;
             }
 
