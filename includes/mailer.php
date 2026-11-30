@@ -19,6 +19,34 @@ function app_url($path) {
     return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . app_base_path() . $path;
 }
 
+// Emails a temporary password an administrator has just issued, with the
+// sign-in link. Returns true when the mail server accepted it; the caller
+// then shows the password to the admin only if this failed.
+function send_temporary_password_mail($email, $name, $role, $temp_password) {
+    $login = app_url('/auth/login.php' . ($role === 'student' ? '' : '?portal=staff'));
+    return send_mail($email, $name, 'Your SPTS password has been reset',
+        "Hello $name,
+
+"
+      . "An administrator has reset your password on the Student Performance Tracking System (Nilai University).
+
+"
+      . "Sign in here: $login
+"
+      . "Email: $email
+"
+      . "Temporary password: $temp_password
+
+"
+      . "Your old password no longer works. You'll be asked to choose your own password as soon as you sign in.
+
+"
+      . "If you didn't ask for this, contact the admin office straight away.
+
+"
+      . "— SPTS, Nilai University");
+}
+
 function mail_is_configured() {
     return setting('MAIL_HOST') !== null && setting('MAIL_FROM') !== null;
 }

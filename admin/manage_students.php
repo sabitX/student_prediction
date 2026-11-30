@@ -6,6 +6,7 @@ require '../includes/grading.php';
 require '../includes/semester.php';
 require '../includes/academic_level.php';
 require '../includes/passwords.php';
+require '../includes/mailer.php';
 
 if ($_SESSION['role'] != 'admin') {
     header("Location: ../student/student_dashboard.php");
@@ -71,7 +72,7 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
         $success = "Mentor status revoked successfully." . ($declined ? " $declined open session request(s) were declined." : '');
     }
     elseif ($_POST['action'] === 'reset_password') {
-        $stmt_u = mysqli_prepare($conn, "SELECT u.id, u.full_name, s.student_id FROM students s JOIN users u ON u.id = s.user_id WHERE s.id = ?");
+        $stmt_u = mysqli_prepare($conn, "SELECT u.id, u.full_name, u.email, s.student_id FROM students s JOIN users u ON u.id = s.user_id WHERE s.id = ?");
         mysqli_stmt_bind_param($stmt_u, "i", $id);
         mysqli_stmt_execute($stmt_u);
         $target = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_u));
@@ -79,9 +80,18 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
         if ($target) {
             $temp = generate_temp_password();
             set_temporary_password($conn, $target['id'], $temp);
-            audit_log($conn, 'Password reset by admin', "Student: {$target['full_name']} ({$target['student_id']})");
-            $issued  = ['name' => $target['full_name'] . ' (' . $target['student_id'] . ')', 'password' => $temp];
-            $success = "Temporary password issued. The student must change it at their next login.";
+            // Emailed to the student's sign-in address. Shown here only if
+            // that fails, so the admin can still hand it over in person.
+            $emailed = send_temporary_password_mail($target['email'], $target['full_name'], 'student', $temp);
+            audit_log($conn, 'Password reset by admin', "Student: {$target['full_name']} ({$target['student_id']})"
+                . ($emailed ? " | Emailed to {$target['email']}" : " | Not emailed"));
+            if ($emailed) {
+                $success = "Password reset. The temporary password was emailed to {$target['email']}; the student must change it when they sign in.";
+            } else {
+                $issued  = ['name' => $target['full_name'] . ' (' . $target['student_id'] . ')', 'password' => $temp,
+                            'why' => mail_is_configured() ? "The email to {$target['email']} could not be sent." : "Email isn't set up on this server."];
+                $success = "Password reset, but it was not emailed. Give the student the temporary password below.";
+            }
         }
     }
     elseif ($_POST['action'] === 'delete_student') {
@@ -333,7 +343,7 @@ require '../includes/page_start.php';
         <div class="alert alert-warning mb-4" style="border-radius:10px;">
             <strong>Temporary password for <?php echo h($issued['name']); ?>:</strong>
             <code class="fs-5 ms-2 user-select-all"><?php echo h($issued['password']); ?></code>
-            <div class="small mt-1">Shown only once. Give it to the student directly after checking their identity.</div>
+            <div class="small mt-1"><?php echo h($issued['why'] ?? ''); ?> Shown only once. Give it to the student directly after checking their identity.</div>
         </div>
     <?php endif; ?>
 
@@ -500,7 +510,7 @@ require '../includes/page_start.php';
                                 <?php echo csrf_field(); ?>
                                 <input type="hidden" name="student_id" value="<?php echo $row['id']; ?>">
                                 <input type="hidden" name="action" value="reset_password">
-                                <button type="submit" class="btn btn-action btn-edit" onclick="return confirm('Issue a new temporary password for this student? Their current password will stop working.');">
+                                <button type="submit" class="btn btn-action btn-edit" onclick="return confirm('Reset this student's password? A temporary password is emailed to them, and their current password stops working.');">
                                     <i class="bi bi-key me-1"></i>Reset
                                 </button>
                             </form>

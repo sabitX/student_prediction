@@ -21,6 +21,7 @@ $success = $flash['success'] ?? "";
 $issued  = $flash['issued'] ?? null;   // temporary password shown to the admin once
 
 require '../includes/passwords.php';
+require '../includes/mailer.php';
 require '../includes/audit.php';
 
 // ── SECURE INSERT: Add staff account (lecturer or administrator) ───────
@@ -71,7 +72,7 @@ if (isset($_POST['reset_password'])) {
         $error = "Your session expired or the request could not be verified. Please try again.";
     } else {
         $lec_id = (int)$_POST['lec_id'];
-        $stmt_role = mysqli_prepare($conn, "SELECT full_name FROM users WHERE id = ? AND role = 'lecturer'");
+        $stmt_role = mysqli_prepare($conn, "SELECT full_name, email FROM users WHERE id = ? AND role = 'lecturer'");
         mysqli_stmt_bind_param($stmt_role, "i", $lec_id);
         mysqli_stmt_execute($stmt_role);
         $lecturer = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_role));
@@ -79,9 +80,16 @@ if (isset($_POST['reset_password'])) {
 
         $temp = generate_temp_password();
         if ($lecturer && set_temporary_password($conn, $lec_id, $temp)) {
-            audit_log($conn, 'Password reset by admin', "Lecturer: {$lecturer['full_name']}");
-            $issued  = ['name' => $lecturer['full_name'], 'password' => $temp];
-            $success = "Password reset. The lecturer must change it at their next login.";
+            $emailed = send_temporary_password_mail($lecturer['email'], $lecturer['full_name'], 'lecturer', $temp);
+            audit_log($conn, 'Password reset by admin', "Lecturer: {$lecturer['full_name']}"
+                . ($emailed ? " | Emailed to {$lecturer['email']}" : " | Not emailed"));
+            if ($emailed) {
+                $success = "Password reset. The temporary password was emailed to {$lecturer['email']}; the lecturer must change it when they sign in.";
+            } else {
+                $issued  = ['name' => $lecturer['full_name'], 'password' => $temp,
+                            'why' => mail_is_configured() ? "The email to {$lecturer['email']} could not be sent." : "Email isn't set up on this server."];
+                $success = "Password reset, but it was not emailed. Give the lecturer the temporary password below.";
+            }
         } else {
             $error = "Password could not be reset.";
         }
@@ -230,7 +238,7 @@ require '../includes/page_start.php';
                     <div class="alert alert-warning py-2" style="border-radius:8px; font-size:0.88rem;">
                         <strong>Temporary password for <?php echo h($issued['name']); ?>:</strong>
                         <code class="fs-6 ms-1 user-select-all"><?php echo h($issued['password']); ?></code>
-                        <div class="small mt-1">Shown only once. Give it to the lecturer directly.</div>
+                        <div class="small mt-1"><?php echo h($issued['why'] ?? ''); ?> Shown only once. Give it to the lecturer directly.</div>
                     </div>
                 <?php endif; ?>
 
@@ -379,7 +387,7 @@ ob_start();
                         <i class="bi bi-person-badge fs-5"></i>
                         <div>Resetting password for: <strong id="modal_lec_name"></strong></div>
                     </div>
-                    <p class="mb-0 small text-muted">A one-time temporary password will be generated and shown to you once. Their current password stops working, and they must choose a new one at next login.</p>
+                    <p class="mb-0 small text-muted">A one-time temporary password will be emailed to them (or shown to you once if email fails). Their current password stops working, and they must choose a new one at next login.</p>
                 </div>
                 <div class="modal-footer" style="background:#F8FAFC; border-top:1px solid #E2E8F0; border-radius:0 0 12px 12px;">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
