@@ -530,6 +530,12 @@ function renderClos(values) {
     });
 }
 
+// The CLO list picks colours for the theme when drawn: redraw on a switch.
+if (window.sptsOnThemeChange) sptsOnThemeChange(function () {
+    const v = id => document.getElementById(id).value;
+    renderClos({ assignment: v('c_assignment'), midterm: v('c_midterm'), final_exam: v('c_final'), attendance: v('c_attendance') });
+});
+
 function calcWhatIf() {
     const aVal = document.getElementById('c_assignment').value;
     const mVal = document.getElementById('c_midterm').value;

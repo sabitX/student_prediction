@@ -550,7 +550,7 @@ function gpa_text($v) {
 <?php require '../includes/site_footer.php'; ?>
 
 <script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

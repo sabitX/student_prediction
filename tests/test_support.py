@@ -100,9 +100,11 @@ try:
     s_adm = fake_session(ADM, 'admin', 'Admin')
 
     r = s_stu.get(f'{B}/student/student_dashboard.php')
-    check('student sidebar has Contact Admin', 'href="../student/contact_admin.php"' in r.text and 'Contact Admin' in r.text)
+    # Students and lecturers reach Contact Admin through "Support" in the footer, not the menu.
+    nav = lambda html: html.split('class="sidebar-nav"')[1].split('</nav>')[0]
+    check('student footer Support opens their Contact Admin', 'href="../student/contact_admin.php">Support</a>' in r.text and 'contact_admin.php' not in nav(r.text))
     r = s_lec.get(f'{B}/lecturer/lecturer_dashboard.php')
-    check('lecturer sidebar has Contact Admin', 'href="../lecturer/contact_admin.php"' in r.text)
+    check('lecturer footer Support opens their Contact Admin', 'href="../lecturer/contact_admin.php">Support</a>' in r.text and 'contact_admin.php' not in nav(r.text))
     r = s_stu.get(f'{B}/auth/contact_admin.php', allow_redirects=False)
     check('signed-in user sent to own Contact Admin', r.status_code == 302 and r.headers['Location'] == '../student/contact_admin.php')
 

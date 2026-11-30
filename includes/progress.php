@@ -196,6 +196,8 @@ function progress_chart_script(array $history, $canvas_id) {
 <script>
 (function () {
     const d = $data;
+    function draw() {
+    const old = Chart.getChart($id); if (old) old.destroy();
     const dark  = document.documentElement.getAttribute('data-bs-theme') === 'dark';
     const muted = dark ? '#94A3B8' : '#64748B';
     const grid  = dark ? '#334155' : '#E2E8F0';
@@ -219,6 +221,9 @@ function progress_chart_script(array $history, $canvas_id) {
             }
         }
     });
+    }
+    draw();
+    sptsOnThemeChange(function () { Chart.defaults.animation = false; draw(); });
 })();
 </script>
 HTML;

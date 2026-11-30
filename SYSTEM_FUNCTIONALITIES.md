@@ -2,7 +2,7 @@
 
 **System:** Student Performance Tracking System (SPTS), Nilai University
 **Stack:** PHP 8 (procedural, mysqli) · MySQL · Bootstrap 5.3 · Bootstrap Icons · Chart.js (all served locally from `assets/vendor/`) · XAMPP/Apache
-**Roles:** Administrator, Lecturer, Student (plus unauthenticated visitors). A student can also be a **peer mentor**.
+**Roles:** Administrator, Lecturer, Student (plus unauthenticated visitors). Lecturers are the only mentors students can book.
 **Updated:** October 2026 (fault fixes in section 10; later additions: OBE/CQI, early warning, Contact Admin, per-subject weights, progress trends, exports, privacy notice, tests).
 
 ---
@@ -70,7 +70,7 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
 - Signed-in users get a "Back to Dashboard" button.
 
 ### 3.3 Privacy Notice — [auth/privacy.php](auth/privacy.php)
-- What personal data SPTS keeps and why, who can see it (student, lecturer, peer mentor, admin), the cookies and browser storage it uses (session cookie, one-minute notice cookie, theme choice, Google Fonts), how long things are kept, and how to ask to see or correct data (through Contact Admin).
+- What personal data SPTS keeps and why, who can see it (student, lecturer, admin), the cookies and browser storage it uses (session cookie, one-minute notice cookie, theme choice, Google Fonts), how long things are kept, and how to ask to see or correct data (through Contact Admin).
 - Linked from the landing page, both sign-in pages, every form that collects personal data, and the signed-in Contact Admin page.
 
 ---
@@ -90,14 +90,14 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
 
 ### 4.1a Student Account Request — [auth/request_student_account.php](auth/request_student_account.php)
 - **For newly admitted students**, linked from the student sign-in page ("New student? Request an account") while self-registration is off.
-- **Fields:** full name, email (also the sign-in email; details are sent there), Student ID, programme, year (1–3), optional message.
-- **Validation:** the same rules as admin-added students (Student ID format, programme must match the level the ID implies, year 1–3); refused if the email or Student ID already has an account, or already has a pending request (unique in the database).
+- **Fields:** full name, email (also the sign-in email; details are sent there), Student ID, programme, year (1–10), optional message.
+- **Validation:** the same rules as admin-added students (Student ID format, programme must match the level the ID implies, year 1–10); refused if the email or Student ID already has an account, or already has a pending request (unique in the database).
 - **Rate limit:** 5 requests per 15 minutes per network.
 - **Review:** the admin sees it under **Account Requests** tagged *Student*, with the Student ID, detected level, programme and year, and checks it against admission records. Approving re-checks everything, then creates the login and the student profile in one transaction and emails a temporary password (shown to the admin once if email isn't set up). The student must choose their own password at first sign-in.
 
 ### 4.2 Student Self-Registration — [auth/register.php](auth/register.php)
 - **Off by default.** Only available when `ALLOW_SELF_REGISTRATION` is `true` in `config/env.php`; otherwise the page answers "Registration is closed" and the Register links are hidden. The form can't verify that someone owns the email or Student ID they enter, so in production the admin office creates student accounts.
-- **Fields:** full name, email, password + confirmation, Student ID, programme (grouped by level), year (1–3).
+- **Fields:** full name, email, password + confirmation, Student ID, programme (grouped by level), year (1–10).
 - **Server-side validation:**
   - email format
   - Student ID must be `n` + 7–10 digits, stored in lowercase
@@ -114,7 +114,7 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
 - The page **never asks for or changes a password**. The reply is identical whether or not the details match an account.
 - Spam protection: CSRF token, a hidden honeypot field, and rate limits (3 per email + network and 10 per network every 15 minutes).
 - Admins are emailed when mail is set up, and see a badge on **Support Requests** (5.8).
-- Signed-in students and lecturers have **Contact Admin** in their menu ([includes/support_page.php](includes/support_page.php)): their name, email and Student ID come from their account, and **My Requests** shows the status and the admin's note for each request.
+- Signed-in students and lecturers reach it through **Support** in the footer of every page (the page is titled Support; [includes/support_page.php](includes/support_page.php)): their name, email and Student ID come from their account, and **My Requests** shows the status and the admin's note for each request.
 
 ### 4.4 Change Password — [auth/change_password.php](auth/change_password.php)
 - Available to every role from the sidebar.
@@ -142,7 +142,7 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
 - **See all notifications** opens the full list, which can be filtered by type and paged. **Clear read** removes the ones already read. Read notifications are deleted automatically after 90 days.
 - While a page is open, the bell checks for new notifications every 30 seconds. This check does not count as activity, so the 30-minute idle sign-out still applies. A new notification rings the bell and shows a toast.
 - Who is told what:
-  - **Students**: marks saved or changed (one notification per subject, updated in place), early warnings, enrolled in or removed from a subject, mentoring sessions approved, rescheduled, declined or completed, made or no longer a peer mentor, replies to their support requests, a new semester.
+  - **Students**: marks saved or changed (one notification per subject, updated in place), early warnings, enrolled in or removed from a subject, mentoring sessions approved, rescheduled, declined or completed, replies to their support requests, a new semester.
   - **Lecturers**: a subject assigned or taken away, class list changes, assessment weights changed for their subject, mentoring requests and cancellations, replies to their support requests, a new semester.
   - **Admins**: new student or lecturer account requests and new support requests. These are marked read for every admin once one admin handles them. Admins are also told when another admin changes the active semester.
   - **Everyone**: a security notice when an administrator resets their password, and a welcome message when their account request is approved.
@@ -207,12 +207,11 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ### 5.5 Students — [manage_students.php](admin/manage_students.php)
 - **Add student:** same validation as self-registration. The admin-set password is temporary and must be changed at first login.
-- **List:** Student ID, name and email, programme and level, year, subjects enrolled and average this semester, and peer-mentor status. Live search.
+- **List:** Student ID, name and email, programme and level, year (1–10), subjects enrolled and average this semester. Live search.
 - **Row actions:**
   - **View**
   - **Edit** programme and year (the programme must match the ID's level)
   - **Reset** password (a one-time temporary password is shown to the admin)
-  - **Peer Mentor** assign or revoke
   - **Delete** (cascades to the student's records, with confirmation)
 
 ### 5.6 View Student — [view_student.php](admin/view_student.php)
@@ -241,7 +240,7 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ## 6. Lecturer Portal (`lecturer/` + `actions/`)
 
-Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Contact Admin · Change Password · Logout.
+Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
 
 ### 6.1 Dashboard — [lecturer_dashboard.php](lecturer/lecturer_dashboard.php)
 - **Stats** for the lecturer's active subjects and enrolled students this semester: total, passing, at risk, failing.
@@ -295,7 +294,7 @@ Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Contact Admin 
 
 ## 7. Student Portal (`student/`)
 
-Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Contact Admin · Change Password · Logout.
+Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
 
 ### 7.1 Dashboard — [student_dashboard.php](student/student_dashboard.php)
 - **Profile card** and **stat tiles:** subjects, average, best and lowest score. Only graded subjects count; a real 0 counts; "—" if none are graded.
@@ -318,9 +317,7 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Conta
 
 ### 7.3 Mentorship — [mentorship.php](student/mentorship.php)
 - At-Risk / Fail alerts for this semester, and **early warnings** for subjects whose final exam isn't marked yet, with the reasons.
-- **Find a mentor** for an enrolled subject. The list shows:
-  - the subject's lecturer
-  - **peer mentors**: students flagged by the admin who scored Excellent in that subject
+- **Find a mentor** for an enrolled subject: every lecturer can be booked, and the lecturer who teaches that subject this semester is listed first and marked **Recommended**. Lecturers are the only mentors (students don't mentor students; the database accepts only a lecturer as a session's mentor).
 - **Book** (checked on the server):
   - the mentor must be valid for that subject
   - the date must be in the future and at most 180 days ahead
@@ -328,7 +325,6 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Conta
   - no duplicate open request
   - the mentor must not be busy within 60 minutes of the time
 - **My Sessions:** status list (Pending, Approved, Completed, Declined, Cancelled). **Cancel** is available while Pending or Approved.
-- **Peer mentors** get a "Requests to Me" inbox (approve, decline, complete).
 
 ### 7.4 Transcript — [transcript.php](student/transcript.php)
 - Printable (Print / Save as PDF). Header shows student details, programme, **intake** (first semester) and **number of semesters**, all taken from the data.
@@ -362,7 +358,7 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Conta
 | `login_throttle.php` | Rate limiting for login and for reset requests |
 | `semester.php` | Active semester lookup |
 | `no_student_profile.php` | Message for student accounts with no profile |
-| `assets/js/theme-toggle.js` | Dark/light mode, remembered in `localStorage` |
+| `assets/js/theme-toggle.js` | Dark/light mode, switched in place without reloading (charts redraw through `sptsOnThemeChange`), remembered in `localStorage` and followed by other open tabs |
 
 `config/`, `includes/` and `database/` are blocked from direct web access by `.htaccess`.
 
@@ -435,6 +431,5 @@ Also fixed along the way:
 
 ### Remaining limitations
 - Password resets always go through an admin who verifies the person (by design); there is no self-service email reset link.
-- `year_of_study` is limited to 1–3 for every level.
 - Google Fonts (Inter) still loads from the internet. Offline, pages fall back to the system font.
 - The `.htaccess` 404 path contains the folder name `student_prediction`.

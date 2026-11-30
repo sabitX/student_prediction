@@ -402,6 +402,10 @@ ob_start();
 ?>
 <script src="../assets/vendor/chartjs/chart.umd.min.js"></script>
 <script>
+// Drawn in the current theme's colours; redrawn when the theme changes
+// (assets/js/theme-toggle.js), so switching needs no page reload.
+function sptsDrawDashboardCharts() {
+['pieChart', 'barChart', 'ploChart'].forEach(id => { const old = Chart.getChart(id); if (old) old.destroy(); });
 const sptsDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
 const sptsHeadingColor = sptsDark ? '#E2E8F0' : '#1A3A5C';
 const sptsMutedColor   = sptsDark ? '#94A3B8' : '#64748B';
@@ -544,6 +548,9 @@ new Chart(document.getElementById('ploChart'), {
     }
 });
 <?php endif; ?>
+}
+sptsDrawDashboardCharts();
+sptsOnThemeChange(function () { Chart.defaults.animation = false; sptsDrawDashboardCharts(); });
 
 // Client-side student search
 document.getElementById('studentSearch').addEventListener('input', function () {

@@ -36,41 +36,9 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
     mysqli_stmt_close($stmt_who);
     $who_label = $who ? "{$who['full_name']} ({$who['student_id']})" : '';
 
-    if ($_POST['action'] === 'assign_mentor') {
-        $stmt = mysqli_prepare($conn, "UPDATE students SET is_mentor = 1 WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, "i", $id);
-        mysqli_stmt_execute($stmt);
-        if ($who && mysqli_stmt_affected_rows($stmt) > 0) {
-            audit_log($conn, 'Peer mentor assigned', "Student: $who_label");
-            require_once '../includes/notifications.php';
-            notify($conn, $who['user_id'], 'mentoring', "You're now a peer mentor",
-                "The admin office made you a peer mentor. Students can book you for subjects where you achieved Excellent; their requests appear on your Mentorship page.",
-                'student/mentorship.php', 'peer-mentor');
-        }
-        $success = "Mentor status assigned successfully.";
-        mysqli_stmt_close($stmt);
-    }
-    elseif ($_POST['action'] === 'revoke_mentor') {
-        mysqli_begin_transaction($conn);
-        $stmt = mysqli_prepare($conn, "UPDATE students SET is_mentor = 0 WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, "i", $id);
-        mysqli_stmt_execute($stmt);
-        $changed = mysqli_stmt_affected_rows($stmt) > 0;
-        mysqli_stmt_close($stmt);
-        // Their open requests can no longer be answered (the inbox is for
-        // peer mentors only), so they are declined rather than left waiting.
-        $declined = ($who && $changed) ? decline_open_mentor_sessions($conn, (int)$who['user_id']) : 0;
-        if ($who && $changed) {
-            audit_log($conn, 'Peer mentor revoked', "Student: $who_label" . ($declined ? " | $declined open session(s) declined" : ''));
-            require_once '../includes/notifications.php';
-            notify($conn, $who['user_id'], 'mentoring', "Peer mentor role ended",
-                "You're no longer a peer mentor." . ($declined ? " Your $declined open session request(s) were declined, and the students were told." : ''),
-                'student/mentorship.php', 'peer-mentor');
-        }
-        mysqli_commit($conn);
-        $success = "Mentor status revoked successfully." . ($declined ? " $declined open session request(s) were declined." : '');
-    }
-    elseif ($_POST['action'] === 'reset_password') {
+    // (Students don't mentor other students any more: lecturers are the only
+    // mentors, so there are no mentor actions here. Migration 020.)
+    if ($_POST['action'] === 'reset_password') {
         $stmt_u = mysqli_prepare($conn, "SELECT u.id, u.full_name, u.email, s.student_id FROM students s JOIN users u ON u.id = s.user_id WHERE s.id = ?");
         mysqli_stmt_bind_param($stmt_u, "i", $id);
         mysqli_stmt_execute($stmt_u);
@@ -101,8 +69,9 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
         $res = mysqli_stmt_get_result($stmt_get);
         if ($user = mysqli_fetch_assoc($res)) {
             // Delete from users table (cascades to the student profile,
-            // enrolments, marks and their own mentorship requests). Sessions
-            // where they were the peer mentor are declined first.
+            // enrolments, marks and their own mentorship requests). Any open
+            // sessions where they were the mentor (from before peer mentoring was
+            // removed) are declined first.
             mysqli_begin_transaction($conn);
             $declined = decline_open_mentor_sessions($conn, (int)$user['user_id']);
             $stmt_del = mysqli_prepare($conn, "DELETE FROM users WHERE id = ?");
@@ -216,7 +185,7 @@ if (isset($_POST['edit_student']) && csrf_verify()) {
         $error = "Programme is required.";
     } elseif (!in_array($edit_course, programme_catalog()[$edit_level = detect_academic_level($edit_row['student_id'])], true)) {
         $error = "Please choose a " . academic_level_label($edit_level) . " programme for this student.";
-    } elseif ($edit_year < 1 || $edit_year > 3) {
+    } elseif ($edit_year < 1 || $edit_year > MAX_YEAR_OF_STUDY) {
         $error = "Invalid year of study selected.";
     } else {
         $edit_course_id = course_id_for($conn, $edit_course);
@@ -340,12 +309,6 @@ $page_styles     = <<<'CSS'
 
         .btn-edit { background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE; }
         .btn-edit:hover { background: #DBEAFE; color: #2563EB; }
-
-        .btn-mentor-add { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
-        .btn-mentor-add:hover { background: #D1FAE5; color: #065F46; }
-
-        .btn-mentor-rev { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
-        .btn-mentor-rev:hover { background: #FEF3C7; color: #92400E; }
 
         .btn-delete { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
         .btn-delete:hover { background: #FEE2E2; color: #991B1B; }
@@ -481,9 +444,7 @@ require '../includes/page_start.php';
                     <label class="form-label" for="add_year">Year of Study</label>
                     <select name="year_of_study" id="add_year" class="form-select" required>
                         <option value="">-- Select year --</option>
-                        <option value="1">Year 1</option>
-                        <option value="2">Year 2</option>
-                        <option value="3">Year 3</option>
+                        <?php for ($y = 1; $y <= MAX_YEAR_OF_STUDY; $y++): ?><option value="<?php echo $y; ?>">Year <?php echo $y; ?></option><?php endfor; ?>
                     </select>
                 </div>
                 <button type="submit" name="add_student" class="btn btn-primary-custom w-100 py-2 rounded-2">
@@ -528,7 +489,6 @@ require '../includes/page_start.php';
                     <th>Year</th>
                     <th class="text-center">Subjects</th>
                     <th>Avg Score</th>
-                    <th class="text-center">Role</th>
                     <th class="text-center pe-4" style="min-width: 200px;">Action</th>
                 </tr>
             </thead>
@@ -556,15 +516,6 @@ require '../includes/page_start.php';
                             : '<span class="'.status_badge_class(null).'">Pending</span>';
                         ?>
                     </td>
-                    <td class="text-center">
-                        <?php if ($row['is_mentor']): ?>
-                            <span class="badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;">
-                                <i class="bi bi-star-fill me-1"></i>Mentor
-                            </span>
-                        <?php else: ?>
-                            <span class="text-muted" style="font-size:0.82rem; opacity:0.5;">—</span>
-                        <?php endif; ?>
-                    </td>
                     <td class="text-center pe-4">
                         <div class="d-flex flex-wrap gap-2 justify-content-center">
                             <!-- View Button -->
@@ -582,23 +533,6 @@ require '../includes/page_start.php';
                                     data-year="<?php echo (int)$row['year_of_study']; ?>">
                                 <i class="bi bi-pencil-square me-1"></i>Edit
                             </button>
-
-                            <!-- Mentor Action (Secure POST) -->
-                            <form method="POST" class="d-inline m-0">
-                                <?php echo csrf_field(); ?>
-                                <input type="hidden" name="student_id" value="<?php echo $row['id']; ?>">
-                                <?php if ($row['is_mentor']): ?>
-                                    <input type="hidden" name="action" value="revoke_mentor">
-                                    <button type="submit" class="btn btn-action btn-mentor-rev" title="Peer mentors can mentor subjects they scored Excellent in" onclick="return confirm('Remove peer mentor status from this student?');">
-                                        <i class="bi bi-star-half me-1"></i>Revoke
-                                    </button>
-                                <?php else: ?>
-                                    <input type="hidden" name="action" value="assign_mentor">
-                                    <button type="submit" class="btn btn-action btn-mentor-add" title="Peer mentors can mentor subjects they scored Excellent in" onclick="return confirm('Make this student a peer mentor? They will be offered as a mentor in subjects where they scored Excellent.');">
-                                        <i class="bi bi-star me-1"></i>Mentor
-                                    </button>
-                                <?php endif; ?>
-                            </form>
 
                             <!-- Reset Password (issues a one-time temporary password) -->
                             <form method="POST" class="d-inline m-0">
@@ -663,9 +597,7 @@ ob_start();
                     <div class="mb-2">
                         <label class="form-label" for="modal_edit_year" style="color:#1A3A5C; font-weight:600; font-size:0.88rem;">Year of Study</label>
                         <select name="edit_year_of_study" id="modal_edit_year" class="form-select" required style="background:#F8FAFC; border-color:#E2E8F0;">
-                            <option value="1">Year 1</option>
-                            <option value="2">Year 2</option>
-                            <option value="3">Year 3</option>
+                            <?php for ($y = 1; $y <= MAX_YEAR_OF_STUDY; $y++): ?><option value="<?php echo $y; ?>">Year <?php echo $y; ?></option><?php endfor; ?>
                         </select>
                     </div>
                     <small class="text-muted d-block mt-2" style="font-size:0.75rem;">

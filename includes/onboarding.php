@@ -62,7 +62,7 @@ $onboarding_steps = [
         ['bi-calculator', 'What-If Calculator',
             'Try different final-exam scores to see what total you would get, and the minimum score you need to pass. It\'s only a calculator: nothing is saved.', ['predict.php', 'Open Calculator']],
         ['bi-people', 'Mentorship',
-            'If a subject is going badly, book a session with your lecturer or a peer mentor who did well in it. Follow your bookings under "My Sessions".', ['mentorship.php', 'Open Mentorship']],
+            'If a subject is going badly, book a session with any lecturer (the one who teaches it is recommended). Follow your bookings under "My Sessions".', ['mentorship.php', 'Open Mentorship']],
         ['bi-file-earmark-text', 'My Transcript',
             'See your grades, GPA and CGPA for every semester. You can print it or save it as a PDF.', ['transcript.php', 'Open Transcript']],
     ],

@@ -426,7 +426,7 @@ function togglePassword(btn) {
     btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
 }
 </script>
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

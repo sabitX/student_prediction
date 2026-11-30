@@ -316,7 +316,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                             <span class="input-group-text"><i class="bi bi-calendar3"></i></span>
                             <select name="year_of_study" id="year_of_study" class="form-select" required>
                                 <option value="">--</option>
-                                <?php foreach ([1, 2, 3] as $y): ?>
+                                <?php foreach (range(1, MAX_YEAR_OF_STUDY) as $y): ?>
                                     <option value="<?php echo $y; ?>" <?php echo $form['year_of_study'] === (string)$y ? 'selected' : ''; ?>>Year <?php echo $y; ?></option>
                                 <?php endforeach; ?>
                             </select>
@@ -359,7 +359,7 @@ document.getElementById('student_id')?.addEventListener('input', function () {
     document.getElementById('levelPreview').textContent = level ? 'Detected: ' + level : '';
 });
 </script>
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

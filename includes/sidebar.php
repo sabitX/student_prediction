@@ -5,6 +5,8 @@
 // class="sidebar"> and must already have $conn and a started session.
 require_once __DIR__ . '/csrf.php';
 
+// Lecturers and students reach Contact Admin through "Support" in the
+// footer of every page (includes/site_footer.php), not the menu.
 $sidebar_menus = [
     'admin' => [
         ['admin_dashboard.php',    'bi-grid-1x2',       'Dashboard'],
@@ -23,14 +25,12 @@ $sidebar_menus = [
         ['enter_marks.php',        'bi-pencil-square',  'Enter Marks'],
         ['csv_upload.php',         'bi-cloud-arrow-up', 'CSV Upload'],
         ['audit_trail.php',        'bi-clock-history',  'Audit Trail'],
-        ['contact_admin.php',      'bi-headset',        'Contact Admin'],
     ],
     'student' => [
         ['student_dashboard.php',  'bi-grid-1x2',       'Dashboard'],
         ['predict.php',            'bi-calculator',     'What-If Calculator'],
         ['mentorship.php',         'bi-people',         'Mentorship'],
         ['transcript.php',         'bi-file-earmark-text', 'My Transcript'],
-        ['contact_admin.php',      'bi-headset',        'Contact Admin'],
     ],
 ];
 

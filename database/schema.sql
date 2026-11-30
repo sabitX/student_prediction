@@ -2,7 +2,7 @@
 -- Fresh install: create the database `student_prediction`
 -- (CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci), import this file as a
 -- user that can CREATE TRIGGER (e.g. root), then follow README
--- "First-time setup". Existing installs: run database/migrations/001–019
+-- "First-time setup". Existing installs: run database/migrations/001–020
 -- in order instead.
 --
 -- Generated from a database with all migrations applied, so a fresh
@@ -40,7 +40,7 @@ CREATE TABLE `account_requests` (
   KEY `account_requests_admin_fk` (`resolved_by`),
   CONSTRAINT `account_requests_admin_fk` FOREIGN KEY (`resolved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `account_requests_user_fk` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `chk_account_request_role` CHECK (`role` = 'lecturer' and `department` is not null or `role` = 'student' and `student_id` is not null and `course` is not null and `year_of_study` between 1 and 3)
+  CONSTRAINT `chk_account_request_role` CHECK (`role` = 'lecturer' and `department` is not null or `role` = 'student' and `student_id` is not null and `course` is not null and `year_of_study` between 1 and 10)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `audit_logs` (
@@ -227,14 +227,13 @@ CREATE TABLE `students` (
   `student_id` varchar(20) NOT NULL,
   `course_id` int(11) NOT NULL,
   `year_of_study` int(11) NOT NULL,
-  `is_mentor` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `student_id` (`student_id`),
   UNIQUE KEY `uniq_student_user` (`user_id`),
   KEY `idx_student_course` (`course_id`),
   CONSTRAINT `students_course_fk` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`),
   CONSTRAINT `students_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `chk_students_year` CHECK (`year_of_study` between 1 and 3)
+  CONSTRAINT `chk_students_year` CHECK (`year_of_study` between 1 and 10)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `subject_clos` (
@@ -450,22 +449,18 @@ END$$
 CREATE TRIGGER mentorship_mentor_bi BEFORE INSERT ON mentorship_sessions FOR EACH ROW
 BEGIN
     IF NEW.mentor_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id
-        WHERE u.id = NEW.mentor_id
-          AND (u.role = 'lecturer' OR (u.role = 'student' AND s.is_mentor = 1 AND s.id <> NEW.mentee_id))
+        SELECT 1 FROM users u WHERE u.id = NEW.mentor_id AND u.role = 'lecturer'
     ) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mentor must be a lecturer or a peer mentor other than the mentee';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mentor must be a lecturer';
     END IF;
 END$$
 
 CREATE TRIGGER mentorship_mentor_bu BEFORE UPDATE ON mentorship_sessions FOR EACH ROW
 BEGIN
     IF NEW.mentor_id IS NOT NULL AND NOT (NEW.mentor_id <=> OLD.mentor_id) AND NOT EXISTS (
-        SELECT 1 FROM users u LEFT JOIN students s ON s.user_id = u.id
-        WHERE u.id = NEW.mentor_id
-          AND (u.role = 'lecturer' OR (u.role = 'student' AND s.is_mentor = 1 AND s.id <> NEW.mentee_id))
+        SELECT 1 FROM users u WHERE u.id = NEW.mentor_id AND u.role = 'lecturer'
     ) THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mentor must be a lecturer or a peer mentor other than the mentee';
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Mentor must be a lecturer';
     END IF;
 END$$
 

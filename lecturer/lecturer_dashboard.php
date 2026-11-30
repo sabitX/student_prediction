@@ -302,7 +302,7 @@ require '../includes/page_start.php';
                     <span class="d-block small"><?php echo $chosen
                         ? 'You have no enrolled students in ' . h(semester_label($chosen)) . '.'
                         : 'You have no enrolled students in any current intake.'; ?>
-                    The admin office assigns subjects and enrols students — use <a href="contact_admin.php">Contact Admin</a>.</span></div>
+                    The admin office assigns subjects and enrols students — use <a href="contact_admin.php">Support</a> (at the bottom of every page).</span></div>
             </div>
         <?php endif; ?>
 

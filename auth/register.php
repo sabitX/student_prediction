@@ -393,9 +393,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <span class="input-group-text"><i class="bi bi-calendar3"></i></span>
                     <select name="year_of_study" id="year_of_study" class="form-select" required>
                         <option value="">-- Select year --</option>
-                        <option value="1" <?php echo (isset($_POST['year_of_study']) && $_POST['year_of_study'] == '1') ? 'selected' : ''; ?>>Year 1</option>
-                        <option value="2" <?php echo (isset($_POST['year_of_study']) && $_POST['year_of_study'] == '2') ? 'selected' : ''; ?>>Year 2</option>
-                        <option value="3" <?php echo (isset($_POST['year_of_study']) && $_POST['year_of_study'] == '3') ? 'selected' : ''; ?>>Year 3</option>
+                        <?php for ($y = 1; $y <= MAX_YEAR_OF_STUDY; $y++): ?>
+                        <option value="<?php echo $y; ?>" <?php echo (isset($_POST['year_of_study']) && $_POST['year_of_study'] == (string)$y) ? 'selected' : ''; ?>>Year <?php echo $y; ?></option>
+                        <?php endfor; ?>
                     </select>
                 </div>
             </div>
@@ -450,7 +450,7 @@ function previewAcademicLevel() {
 document.getElementById('studentIdField').addEventListener('input', previewAcademicLevel);
 </script>
 <?php require '../includes/site_footer.php'; ?>
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

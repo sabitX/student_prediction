@@ -68,7 +68,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
             <tr><td>Marks (assignment, midterm, final exam, attendance), totals, statuses and grades</td><td>To track your performance, calculate results and your transcript, and give early warnings.</td></tr>
             <tr><td>Early warnings and whether you were emailed about one</td><td>To help you act before the final exam.</td></tr>
             <tr><td>Learning outcome attainment</td><td>To report how well subjects meet their learning outcomes.</td></tr>
-            <tr><td>Mentoring bookings and session notes</td><td>To arrange and record peer and lecturer mentoring.</td></tr>
+            <tr><td>Mentoring bookings and session notes</td><td>To arrange and record mentoring sessions with lecturers.</td></tr>
             <tr><td>Account requests and support requests (Contact Admin), including the details you give</td><td>To create accounts and answer requests for help.</td></tr>
             <tr><td>An audit log of changes, such as who changed which mark and when</td><td>To keep marks trustworthy and changes accountable.</td></tr>
             <tr><td>Sign-in attempts, stored as a scrambled code made from your email and network address</td><td>To slow down password guessing. Kept for one day.</td></tr>
@@ -80,7 +80,6 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
     <ul>
         <li><strong>You</strong> see your own profile, marks, results, transcript, mentoring sessions and requests.</li>
         <li><strong>Lecturers</strong> see the students enrolled in the subjects they teach, and the mentoring sessions booked with them.</li>
-        <li><strong>Peer mentors</strong> see the name and Student ID of a student who books a session with them, and the subject.</li>
         <li><strong>Administrators</strong> can see all records, to run the system.</li>
     </ul>
     <p>SPTS does not sell your data or share it for advertising. It is stored by the server that hosts SPTS, and emails
@@ -110,7 +109,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
 </main>
 <?php require '../includes/site_footer.php'; ?>
 
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

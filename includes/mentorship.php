@@ -1,13 +1,13 @@
 <?php
 // ── Shared mentorship rules ─────────────────────────────────────────────
-// Used by student/mentorship.php (students book, cancel, and — if an
-// admin made them a peer mentor — handle requests) and by
+// Used by student/mentorship.php (students book and cancel) and by
 // lecturer/lecturer_dashboard.php (lecturers handle requests).
 //
-// Who can mentor a subject:
-//   • the lecturer assigned to it this semester (lecturer_subjects), or
-//   • a student the admin flagged as a peer mentor (students.is_mentor)
-//     who achieved "Excellent" in that subject.
+// Who can mentor: any lecturer, for any subject the student takes. The
+// lecturer who teaches that subject this semester (lecturer_subjects) is
+// listed first and marked "Recommended". Students don't mentor other
+// students (migration 020 removed peer mentoring; a database trigger
+// accepts lecturers only).
 // The subject must not be archived.
 
 define('SESSION_CLASH_MINUTES', 60);   // a mentor can't have two sessions this close together
@@ -16,25 +16,18 @@ define('SESSION_NOTES_MAX', 500);
 
 require_once __DIR__ . '/notifications.php';
 
-// Every mentor available for a subject, excluding the requesting user.
-// $semester_id: the student's current semester (their level's intake),
-// whose lecturer for the subject can be booked.
+// Every lecturer, excluding the requesting user, for help with a subject.
+// 'recommended' = 1 for the lecturer(s) teaching that subject in
+// $semester_id (the student's current intake); they come first.
 function find_mentors($conn, $subject_id, $exclude_user_id, $semester_id) {
     $stmt = mysqli_prepare($conn,
-        "SELECT u.id, u.full_name, u.email, 'Lecturer' AS mentor_type
+        "SELECT u.id, u.full_name, u.email, 'Lecturer' AS mentor_type,
+                EXISTS (SELECT 1 FROM lecturer_subjects ls
+                        WHERE ls.user_id = u.id AND ls.semester_id = ? AND ls.subject_id = ?) AS recommended
          FROM users u
-         JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id = ?
-         JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
-         WHERE u.role = 'lecturer' AND ls.subject_id = ?
-         UNION
-         SELECT DISTINCT u.id, u.full_name, u.email, 'Peer Mentor' AS mentor_type
-         FROM users u
-         JOIN students s ON s.user_id = u.id AND s.is_mentor = 1
-         JOIN predictions pr ON pr.student_id = s.id AND pr.subject_id = ? AND pr.result_status = 'Excellent'
-         JOIN subjects sub ON sub.id = pr.subject_id AND sub.is_archived = 0
-         WHERE u.id <> ?
-         ORDER BY mentor_type, full_name");
-    mysqli_stmt_bind_param($stmt, "iiii", $semester_id, $subject_id, $subject_id, $exclude_user_id);
+         WHERE u.role = 'lecturer' AND u.id <> ?
+         ORDER BY recommended DESC, u.full_name");
+    mysqli_stmt_bind_param($stmt, "iii", $semester_id, $subject_id, $exclude_user_id);
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     mysqli_stmt_close($stmt);

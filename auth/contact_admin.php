@@ -367,7 +367,7 @@ $field_class = fn($field) => isset($errors[$field]) ? ' is-invalid' : '';
 })();
 </script>
 <?php require '../includes/site_footer.php'; ?>
-<script src="../assets/js/theme-toggle.js"></script>
+<script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 </body>
 </html>

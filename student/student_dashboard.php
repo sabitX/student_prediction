@@ -430,6 +430,8 @@ ob_start();
 <?php if ($plo_has_data): ?>
 <script>
 (function () {
+    function draw() {
+    const old = Chart.getChart('ploRadar'); if (old) old.destroy();
     const dark  = document.documentElement.getAttribute('data-bs-theme') === 'dark';
     const muted = dark ? '#94A3B8' : '#64748B';
     const grid  = dark ? '#334155' : '#E2E8F0';
@@ -463,6 +465,9 @@ ob_start();
             }
         }
     });
+    }
+    draw();
+    sptsOnThemeChange(function () { Chart.defaults.animation = false; draw(); });
 })();
 </script>
 <?php endif; ?>

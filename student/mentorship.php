@@ -36,7 +36,7 @@ require_once '../includes/flash.php';
 $flash_data   = flash_take();
 $book_error   = '';
 $book_success = $flash_data['book_success'] ?? '';
-// Result of a cancel / peer-mentor action (a booking has its own banner).
+// Result of a cancel (a booking has its own banner).
 $flash        = $book_success === '' ? ($flash_data['success'] ?? '') : '';
 
 // ── SECURE INSERT: Book a Session (fully validated server-side) ─────────
@@ -89,7 +89,7 @@ if (isset($_POST['book_session'])) {
             $new_session_id = mysqli_insert_id($conn);
             mysqli_stmt_close($stmt_book);
 
-            // Lecturers answer requests on their dashboard, peer mentors here.
+            // Lecturers answer requests on their dashboard.
             $stmt_code = mysqli_prepare($conn, "SELECT subject_code FROM subjects WHERE id = ?");
             mysqli_stmt_bind_param($stmt_code, "i", $subject_id);
             mysqli_stmt_execute($stmt_code);
@@ -133,13 +133,7 @@ if (isset($_POST['cancel_session']) && csrf_verify()) {
     }
 }
 
-// ── Peer mentor: handle requests addressed to me ───────────────────────
-$is_peer_mentor = !empty($student['is_mentor']);
-if ($is_peer_mentor && isset($_POST['session_action']) && csrf_verify()) {
-    [, $flash] = mentor_session_action($conn, (int)$user_id, (int)$_POST['sid'], is_string($_POST['session_action']) ? $_POST['session_action'] : '', is_string($_POST['new_date'] ?? null) ? $_POST['new_date'] : '');
-}
-
-// Successful booking / cancel / peer action → redirect so refresh can't repeat it.
+// Successful booking / cancel → redirect so refresh can't repeat it.
 if ($book_success !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect_after_success($book_success, $book_error, ['book_success' => $book_success]);
 }
@@ -154,12 +148,11 @@ mysqli_stmt_execute($stmt_subs);
 $subjects = mysqli_fetch_all(mysqli_stmt_get_result($stmt_subs), MYSQLI_ASSOC);
 mysqli_stmt_close($stmt_subs);
 
-// ── SEARCH MENTORS (lecturers + qualified peer mentors) ────────────────
+// ── SEARCH MENTORS (every lecturer; the subject's lecturer recommended) ──
 $mentors     = [];
 $search_done = false;
 $search_subject = isset($_GET['search_subject']) ? (int)$_GET['search_subject'] : 0;
-// Only the student's own enrolled subjects: the list shows mentors' emails
-// and that a peer mentor scored Excellent, so other subjects stay private.
+// Only the student's own enrolled subjects.
 $enrolled_ids = array_map('intval', array_column($subjects, 'id'));
 if (!in_array($search_subject, $enrolled_ids, true)) {
     $search_subject = 0;
@@ -168,6 +161,10 @@ if (!in_array($search_subject, $enrolled_ids, true)) {
 if ($search_subject > 0) {
     $search_done = true;
     $mentors = find_mentors($conn, $search_subject, (int)$user_id, $semester_id);
+    $search_code = '';
+    foreach ($subjects as $sub) {
+        if ((int)$sub['id'] === $search_subject) $search_code = $sub['subject_code'];
+    }
 }
 
 // ── SECURE QUERY: My Sessions (as mentee) ─────────────────────────────
@@ -184,22 +181,6 @@ $stmt_sess = mysqli_prepare($conn, "SELECT ms.*, sub.subject_name, sub.subject_c
 mysqli_stmt_bind_param($stmt_sess, "i", $student_db_id);
 mysqli_stmt_execute($stmt_sess);
 $my_sessions = mysqli_stmt_get_result($stmt_sess);
-
-// ── Requests addressed to me as a peer mentor ─────────────────────────
-$mentor_requests = [];
-if ($is_peer_mentor) {
-    $stmt_req = mysqli_prepare($conn, "SELECT ms.*, sub.subject_code, u.full_name AS mentee_name, s.student_id AS mentee_student_id
-                                       FROM mentorship_sessions ms
-                                       JOIN subjects sub ON sub.id = ms.subject_id
-                                       JOIN students s ON s.id = ms.mentee_id
-                                       JOIN users u ON u.id = s.user_id
-                                       WHERE ms.mentor_id = ? AND ms.status IN ('Pending','Approved')
-                                       ORDER BY ms.session_date");
-    mysqli_stmt_bind_param($stmt_req, "i", $user_id);
-    mysqli_stmt_execute($stmt_req);
-    $mentor_requests = mysqli_fetch_all(mysqli_stmt_get_result($stmt_req), MYSQLI_ASSOC);
-    mysqli_stmt_close($stmt_req);
-}
 
 // ── SECURE QUERY: At Risk Subjects (this semester) ─────────────────────
 $stmt_risk = mysqli_prepare($conn, "SELECT sub.subject_name, sub.subject_code, pr.result_status
@@ -270,6 +251,11 @@ $page_styles     = <<<'CSS'
             transition: all 0.25s ease;
             background: #F8FAFC;
         }
+        /* The lecturer who teaches the searched subject. */
+        .mentor-card.is-recommended { border: 2px solid #0D7377; }
+        .mentor-recommended { background: #0D7377; color: #FFFFFF; border: 1px solid #0D7377; white-space: normal; line-height: 1.35; }
+        [data-bs-theme="dark"] .mentor-card.is-recommended { border-color: #3CC8CD !important; }
+        [data-bs-theme="dark"] .mentor-recommended { background: #0D7377 !important; color: #FFFFFF !important; border-color: #3CC8CD !important; }
         .mentor-card:hover {
             border-color: #0D7377;
             box-shadow: 0 8px 30px rgba(13,115,119,0.12);
@@ -337,7 +323,7 @@ require '../includes/page_start.php';
         <div style="font-size: 0.9rem;">
             You are currently <strong class="text-danger"><?php echo h($risk['result_status']); ?></strong>
             in <strong style="color:#1A3A5C;"><?php echo h($risk['subject_code']); ?> — <?php echo h($risk['subject_name']); ?></strong>.<br>
-            Book a session with your lecturer or a peer mentor below to get academic support before your final exam.
+            Book a session with a lecturer below to get academic support before your final exam.
         </div>
         <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
     </div>
@@ -376,7 +362,7 @@ require '../includes/page_start.php';
             <i class="bi bi-person-video2 me-2 text-primary"></i>1-on-1 Mentorship
         </h4>
         <p class="text-muted mb-0" style="font-size:0.88rem;">
-            Book a private session with your lecturer, or with a peer mentor who excelled in the subject.
+            Book a private session with any lecturer. The lecturer who teaches your subject is marked Recommended.
         </p>
     </div>
 
@@ -417,10 +403,16 @@ require '../includes/page_start.php';
                 <?php endif; ?>
                 <?php if ($search_done): ?>
                     <?php if (count($mentors) > 0): ?>
-                    <div class="row g-3 border-top pt-4">
+                    <p class="border-top pt-3 mb-3" style="font-size:0.85rem; color:#55606B;">
+                        You can book any lecturer for help with <?php echo h($search_code); ?>.
+                        <?php echo array_sum(array_column($mentors, 'recommended')) > 0
+                            ? 'The one who teaches it is <strong>Recommended</strong>.'
+                            : 'No lecturer is assigned to teach it this semester yet.'; ?>
+                    </p>
+                    <div class="row g-3">
                         <?php foreach ($mentors as $mentor): ?>
                         <div class="col-md-4">
-                            <div class="mentor-card">
+                            <div class="mentor-card<?php echo $mentor['recommended'] ? ' is-recommended' : ''; ?>">
                                 <div class="mentor-avatar">
                                     <?php echo strtoupper(substr($mentor['full_name'], 0, 1)); ?>
                                 </div>
@@ -428,9 +420,15 @@ require '../includes/page_start.php';
                                 <p class="text-muted mb-2" style="font-size:0.75rem;">
                                     <i class="bi bi-envelope me-1"></i><?php echo h($mentor['email']); ?>
                                 </p>
-                                <span class="badge mb-3" style="background:#E0F4F4; color:#0D7377; border:1px solid #99F6E4;">
-                                    <i class="bi bi-<?php echo $mentor['mentor_type'] === 'Lecturer' ? 'person-badge' : 'mortarboard'; ?> me-1"></i><?php echo h($mentor['mentor_type']); ?>
+                                <?php if ($mentor['recommended']): ?>
+                                <span class="badge mb-3 mentor-recommended" title="Teaches <?php echo h($search_code); ?> this semester">
+                                    <i class="bi bi-star-fill me-1"></i>Recommended · teaches <?php echo h($search_code); ?>
                                 </span>
+                                <?php else: ?>
+                                <span class="badge mb-3" style="background:#E0F4F4; color:#0D7377; border:1px solid #99F6E4;">
+                                    <i class="bi bi-person-badge me-1"></i>Lecturer
+                                </span>
+                                <?php endif; ?>
                                 <div>
                                     <button class="btn btn-primary-custom btn-sm w-100 rounded-2"
                                             data-bs-toggle="modal"
@@ -448,51 +446,11 @@ require '../includes/page_start.php';
                     <?php else: ?>
                     <div class="text-center py-4 border-top pt-4 text-muted">
                         <i class="bi bi-person-x" style="font-size:2.5rem; opacity:0.3;"></i>
-                        <p class="mt-2 mb-0" style="font-size:0.9rem;">No mentors are available for this subject yet.</p>
+                        <p class="mt-2 mb-0" style="font-size:0.9rem;">No lecturers are available to book yet.</p>
                     </div>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
-
-            <?php if ($is_peer_mentor): ?>
-            <!-- Requests to me as a peer mentor -->
-            <div class="dashboard-card">
-                <div class="card-header-title">
-                    <i class="bi bi-mortarboard text-primary"></i>Requests to Me (Peer Mentor)
-                </div>
-                <?php if ($mentor_requests): ?>
-                <div class="table-responsive">
-                <table class="table align-middle mb-0" style="font-size:0.85rem;">
-                    <thead class="table-custom-header"><tr><th>Student</th><th>Subject</th><th>Date & Time</th><th>Status</th><th class="text-end">Action</th></tr></thead>
-                    <tbody>
-                    <?php foreach ($mentor_requests as $req): ?>
-                        <tr>
-                            <td><strong><?php echo h($req['mentee_name']); ?></strong><br><span class="text-muted small"><?php echo h($req['mentee_student_id']); ?></span></td>
-                            <td><?php echo h($req['subject_code']); ?></td>
-                            <td><?php echo date('d M Y, h:i A', strtotime($req['session_date'])); ?></td>
-                            <td><?php echo h($req['status']); ?></td>
-                            <td class="text-end text-nowrap">
-                                <form method="POST" class="d-inline">
-                                    <?php echo csrf_field(); ?>
-                                    <input type="hidden" name="sid" value="<?php echo (int)$req['session_id']; ?>">
-                                    <?php if ($req['status'] === 'Pending'): ?>
-                                        <button type="submit" name="session_action" value="approve" class="btn btn-sm btn-outline-success">Approve</button>
-                                    <?php else: ?>
-                                        <button type="submit" name="session_action" value="complete" class="btn btn-sm btn-outline-primary">Complete</button>
-                                    <?php endif; ?>
-                                    <button type="submit" name="session_action" value="decline" class="btn btn-sm btn-outline-danger" onclick="return confirm('Decline this session?');">Decline</button>
-                                </form>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                    </tbody>
-                </table>
-                </div>
-                <?php else: ?>
-                    <p class="text-muted small mb-0">No open requests.</p>
-                <?php endif; ?>
-            </div>
-            <?php endif; ?>
 
             <!-- My Session History -->
             <div class="dashboard-card p-0 overflow-hidden">
@@ -597,7 +555,7 @@ require '../includes/page_start.php';
                 </div>
                 <div class="d-flex gap-3 mb-3">
                     <div class="fw-bold fs-5" style="color:#0D7377;">1.</div>
-                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Select the subject you need help with and search for available mentors.</div>
+                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Select the subject you need help with. Every lecturer is listed; the one who teaches it is Recommended.</div>
                 </div>
                 <div class="d-flex gap-3 mb-3">
                     <div class="fw-bold fs-5" style="color:#0D7377;">2.</div>
@@ -605,7 +563,7 @@ require '../includes/page_start.php';
                 </div>
                 <div class="d-flex gap-3 mb-3">
                     <div class="fw-bold fs-5" style="color:#0D7377;">3.</div>
-                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Your mentor will approve, reschedule or decline the request. You can cancel it at any time before it happens.</div>
+                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Your lecturer will approve, reschedule or decline the request. You can cancel it at any time before it happens.</div>
                 </div>
                 <div class="d-flex gap-3">
                     <div class="fw-bold fs-5" style="color:#0D7377;">4.</div>

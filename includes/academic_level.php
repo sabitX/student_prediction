@@ -37,6 +37,9 @@ function valid_student_id_format($student_id) {
     return (bool)preg_match('/^n\d{7,10}$/', normalize_student_id($student_id));
 }
 
+// Students can be in Year 1 to Year 10 (database CHECK, migration 020).
+const MAX_YEAR_OF_STUDY = 10;
+
 // Validates everything about a student's academic details at once.
 // Returns an error message, or '' when valid.
 function student_profile_error($student_id, $programme, $year) {
@@ -47,7 +50,7 @@ function student_profile_error($student_id, $programme, $year) {
     if (!in_array($programme, programme_catalog()[$level], true)) {
         return "Please choose a " . academic_level_label($level) . " programme — the Student ID shows this is a " . academic_level_label($level) . " student.";
     }
-    if ($year < 1 || $year > 3) {
+    if ($year < 1 || $year > MAX_YEAR_OF_STUDY) {
         return "Invalid year of study selected.";
     }
     return '';
