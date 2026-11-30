@@ -1,7 +1,8 @@
 // SPTS — shared behaviour for every page.
 //  • Prevents double submission of forms (double-clicks, impatient users).
 //  • Keeps pop-up dialogs (Bootstrap modals) clickable.
-//  • Labels table cells so tables read as cards on phones (app.css).
+//  • Labels table cells so tables read as cards on phones, or wherever a
+//    table is wider than its panel (app.css).
 //  • Adds a menu button that opens the sidebar on small screens.
 //  • Adds a "skip to content" link for keyboard users.
 //  • Shows a one-time notice (e.g. "Access denied") left by the server.
@@ -128,8 +129,44 @@
                     });
                 });
             });
+            watchFit(table);
         });
     }
+
+    // Cards (.is-cards) below 992px, as before, and also on wider screens
+    // when the table doesn't fit its panel: a laptop at 125-150% display
+    // scaling leaves little room beside the sidebar, and wide tables were
+    // cut off at the panel edge. Rechecked whenever the panel's width
+    // changes, which includes a hidden dialog or section being shown.
+    function fitTable(table) {
+        const box = table.parentElement;
+        if (window.innerWidth < 992) { table.classList.add('is-cards'); return; }
+        if (!box.clientWidth) return;   // hidden for now: checked once shown
+        table.classList.remove('is-cards');
+        if (box.scrollWidth > box.clientWidth + 2) table.classList.add('is-cards');
+    }
+
+    const fitWidths = new WeakMap();
+    const fitObserver = 'ResizeObserver' in window ? new ResizeObserver(function (entries) {
+        entries.forEach(function (entry) {
+            const width = Math.round(entry.contentRect.width);
+            if (fitWidths.get(entry.target) === width) return;   // height-only change
+            fitWidths.set(entry.target, width);
+            const table = entry.target.querySelector(':scope > table.table-stack');
+            if (table) fitTable(table);
+        });
+    }) : null;
+
+    function watchFit(table) {
+        fitTable(table);   // also re-run when rows are added (labelTables)
+        if (fitObserver && !table.dataset.fitWatched) {
+            table.dataset.fitWatched = '1';
+            fitObserver.observe(table.parentElement);
+        }
+    }
+    window.addEventListener('resize', function () {
+        document.querySelectorAll('table.table-stack').forEach(fitTable);
+    });
 
     // "SPTS — Nilai University" → "SPTS" + a part that narrow screens hide.
     function splitBrand() {

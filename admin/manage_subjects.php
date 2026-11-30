@@ -300,7 +300,7 @@ CSS;
 require '../includes/page_start.php';
 ?>
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
-    <div class="row g-4">
+    <div class="row g-4 panels-stack-xl">
 
         <!-- Add Subject Form -->
         <div class="col-md-4">
@@ -320,7 +320,7 @@ require '../includes/page_start.php';
                     </div>
                 <?php endif; ?>
 
-                <form method="POST">
+                <form method="POST" class="add-form-grid">
                     <?php echo csrf_field(); ?>
                     <div class="mb-3">
                         <label class="form-label" for="add_subject_code">Subject Code</label>
@@ -409,8 +409,8 @@ require '../includes/page_start.php';
                                     <span class="text-muted" style="font-size:0.8rem; font-style:italic;">Not assigned</span>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-center pe-4 text-nowrap">
-                                <button type="button" class="btn btn-sm btn-outline-primary px-3 py-1 rounded-2 me-1" style="font-size:0.75rem;"
+                            <td class="text-center pe-4">
+                                <button type="button" class="btn btn-sm btn-outline-primary px-3 py-1 rounded-2 me-1 my-1" style="font-size:0.75rem;"
                                         data-bs-toggle="modal" data-bs-target="#editSubjectModal"
                                         data-id="<?php echo (int)$row['id']; ?>"
                                         data-code="<?php echo h($row['subject_code']); ?>"
@@ -419,7 +419,7 @@ require '../includes/page_start.php';
                                         data-lecturer="<?php echo (int)$row['lecturer_id']; ?>">
                                     <i class="bi bi-pencil-square me-1"></i>Edit
                                 </button>
-                                <a href="subject_outcomes.php?id=<?php echo (int)$row['id']; ?>" class="btn btn-sm btn-outline-secondary px-3 py-1 rounded-2 me-1" style="font-size:0.75rem;">
+                                <a href="subject_outcomes.php?id=<?php echo (int)$row['id']; ?>" class="btn btn-sm btn-outline-secondary px-3 py-1 rounded-2 me-1 my-1 text-nowrap" style="font-size:0.75rem;">
                                     <i class="bi bi-sliders me-1"></i>Weights &amp; Outcomes
                                 </a>
                                 <form method="POST" class="d-inline" onsubmit="return confirm('⚠️ This subject will be archived. All historical student records are preserved. Continue?');">

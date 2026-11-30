@@ -439,7 +439,7 @@ require '../includes/page_start.php';
     </div>
     <?php endif; ?>
 
-    <div class="row g-4">
+    <div class="row g-4 panels-stack-xl">
 
     <!-- Add Student Form -->
     <div class="col-md-4">
@@ -447,7 +447,7 @@ require '../includes/page_start.php';
             <div class="card-header-title" style="color: #0D7377;">
                 <i class="bi bi-person-plus me-1"></i>Register New Student
             </div>
-            <form method="POST">
+            <form method="POST" class="add-form-grid">
                 <?php echo csrf_field(); ?>
                 <div class="mb-3">
                     <label class="form-label" for="add_full_name">Full Name</label>
@@ -529,7 +529,7 @@ require '../includes/page_start.php';
                     <th class="text-center">Subjects</th>
                     <th>Avg Score</th>
                     <th class="text-center">Role</th>
-                    <th class="text-center pe-4" style="min-width: 260px;">Action</th>
+                    <th class="text-center pe-4" style="min-width: 200px;">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -566,7 +566,7 @@ require '../includes/page_start.php';
                         <?php endif; ?>
                     </td>
                     <td class="text-center pe-4">
-                        <div class="d-flex gap-2 justify-content-center">
+                        <div class="d-flex flex-wrap gap-2 justify-content-center">
                             <!-- View Button -->
                             <a href="view_student.php?id=<?php echo $row['id']; ?>" class="btn btn-action btn-view">
                                 <i class="bi bi-eye me-1"></i>View

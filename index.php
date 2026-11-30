@@ -32,7 +32,7 @@ unset($env_settings);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="assets/css/app.css?v=13" rel="stylesheet">
+    <link href="assets/css/app.css?v=17" rel="stylesheet">
     <link rel="icon" href="assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
@@ -379,6 +379,12 @@ unset($env_settings);
     }
 
     /* ── Responsive ──────────────────────────────────────────────────── */
+    /* Stacked hero (tablets, scaled laptops): the screenshot sits under the
+       text at the full column width, lined up with the heading. */
+    @media (max-width: 991.98px) {
+        .hero-mockup-wrapper { margin-top: 40px; padding-left: 0; justify-content: flex-start; }
+        .hero-mockup-img { max-width: 100%; }
+    }
     @media (max-width: 767px) {
         .hero { padding: 50px 0 40px; }
         .hero-mockup-wrapper { margin-top: 36px; justify-content: center; }
@@ -523,6 +529,6 @@ unset($env_settings);
 
 <script src="assets/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 <script src="assets/js/theme-toggle.js"></script>
-<script src="assets/js/app.js?v=4"></script>
+<script src="assets/js/app.js?v=5"></script>
 </body>
 </html>
