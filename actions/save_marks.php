@@ -15,33 +15,20 @@ if (!csrf_verify()) {
     exit();
 }
 
-$user_id     = (int)$_SESSION['user_id'];
-$subject_id  = (int)($_POST['subject_id'] ?? 0);
-$semester_id = get_active_semester_id($conn);
-$back        = "../lecturer/enter_marks.php?subject_id=" . $subject_id;
+$user_id = (int)$_SESSION['user_id'];
 
-// ── AUTHORIZATION: never trust subject_id from a hidden field — verify this
-// lecturer is actually assigned to it, and that it isn't archived. ────────
-$stmt_own = mysqli_prepare($conn, "SELECT sub.subject_code FROM lecturer_subjects ls
-                                   JOIN subjects sub ON sub.id = ls.subject_id
-                                   WHERE ls.user_id = ? AND ls.subject_id = ? AND sub.is_archived = 0
-                                     AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)");
-mysqli_stmt_bind_param($stmt_own, "ii", $user_id, $subject_id);
-mysqli_stmt_execute($stmt_own);
-$subject = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_own));
-mysqli_stmt_close($stmt_own);
-
+// ── AUTHORIZATION: never trust the hidden subject / semester fields —
+// the class must be one this lecturer teaches, in a level's active
+// semester, and not archived (lecturer_classes()). ──────────────────────
+$subject = pick_class(lecturer_classes($conn, $user_id),
+                      ['subject_id' => (int)($_POST['subject_id'] ?? 0), 'semester_id' => (int)($_POST['semester_id'] ?? 0)]);
 if (!$subject) {
     header("Location: ../lecturer/lecturer_dashboard.php");
     exit();
 }
-
-// Marks always belong to a semester; without an active one there is
-// nowhere valid to store them.
-if ($semester_id === 0) {
-    header("Location: $back&save_error=nosemester");
-    exit();
-}
+$subject_id  = $subject['subject_id'];
+$semester_id = $subject['semester_id'];
+$back        = "../lecturer/enter_marks.php?class=" . class_key($subject);
 
 // ── Re-fetch the roster server-side — only students actually enrolled in
 // this subject for the active semester are ever processed. ──────────────

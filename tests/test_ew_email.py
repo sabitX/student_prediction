@@ -11,7 +11,8 @@ SINK_OUT = os.path.join(S, 'sink.txt')
 def sink_text():
     return open(SINK_OUT, encoding='utf-8').read() if os.path.exists(SINK_OUT) else ''
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active=1"))
+ACTIVE = active_semesters()
+SEM = ACTIVE["Diploma"]   # the intake with the test data (migration 019: one per level)
 # A lecturer with marked students this semester; blank the final exam of two of them
 # (one weak, one strong) so the early warning applies, then put the marks back.
 LEC, SUB = sql(f"SELECT ls.user_id, ls.subject_id FROM lecturer_subjects ls JOIN student_enrollments e ON e.subject_id=ls.subject_id AND e.semester_id=ls.semester_id JOIN performance p ON p.enrollment_id=e.id WHERE ls.semester_id={SEM} GROUP BY ls.user_id, ls.subject_id ORDER BY COUNT(*) DESC LIMIT 1").split('\t')

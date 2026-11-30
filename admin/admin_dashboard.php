@@ -12,19 +12,20 @@ if (!isset($_SESSION['user_id']) or$_SESSION['role'] != 'admin') {
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
+$active_semester = h(current_intake_summary($conn) ?? implode(' · ', array_map('semester_label', active_semesters($conn))));
 
 // Results are per semester, so the dashboard shows the active semester.
-// $semester_id is an int from the DB, safe to inline below.
-$semester_id = get_active_semester_id($conn);
+// Every level's current intake together. $active_ids is ints from the
+// DB ("0" when none), safe to inline below.
+$active_ids = active_semester_id_list($conn);
 
 $total_students    = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM students"))['total'];
-$total_assessments = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM predictions WHERE semester_id = $semester_id"))['total'];
+$total_assessments = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM predictions WHERE semester_id IN ($active_ids)"))['total'];
 $total_subjects    = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM subjects WHERE is_archived = 0"))['total'];
 $total_lecturers   = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM users WHERE role='lecturer'"))['total'];
 
 $status_counts = ['Excellent' => 0, 'Pass' => 0, 'At Risk' => 0, 'Fail' => 0];
-$res_status = mysqli_query($conn, "SELECT result_status, COUNT(*) AS total FROM predictions WHERE semester_id = $semester_id GROUP BY result_status");
+$res_status = mysqli_query($conn, "SELECT result_status, COUNT(*) AS total FROM predictions WHERE semester_id IN ($active_ids) GROUP BY result_status");
 while ($row = mysqli_fetch_assoc($res_status)) {
     $status_counts[$row['result_status']] = (int)$row['total'];
 }
@@ -36,7 +37,7 @@ $fail      = $status_counts['Fail'];
 $subject_chart = mysqli_query($conn, "SELECT sub.subject_name, AVG(pr.total_score) as avg_score
                                        FROM predictions pr
                                        JOIN subjects sub ON pr.subject_id = sub.id AND sub.is_archived = 0
-                                       WHERE pr.semester_id = $semester_id
+                                       WHERE pr.semester_id IN ($active_ids)
                                        GROUP BY pr.subject_id
                                        ORDER BY sub.subject_code");
 $subject_labels = [];
@@ -62,13 +63,15 @@ $support_recent = mysqli_fetch_all(mysqli_query($conn, "SELECT id, reference_no,
 // Programme Learning Outcome attainment across all active subjects this
 // semester, and the CLOs that missed their class target (includes/obe.php).
 require '../includes/obe.php';
-$plo_institution = obe_institution_plo($conn, $semester_id);
+$plo_institution = obe_institution_plo($conn, active_semester_ids($conn));
 $plo_has_data    = array_sum(array_column($plo_institution, 'results')) > 0;
 $cqi_list = [];
 foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, subject_code FROM subjects WHERE is_archived = 0 ORDER BY subject_code"), MYSQLI_ASSOC) as $sub) {
-    foreach (obe_cohort_clo($conn, (int)$sub['id'], $semester_id) as $clo) {
-        if ($clo['cqi_required']) {
-            $cqi_list[] = ['subject_code' => $sub['subject_code'], 'subject_id' => (int)$sub['id']] + $clo;
+    foreach (active_semesters($conn) as $sem) {
+        foreach (obe_cohort_clo($conn, (int)$sub['id'], $sem['id']) as $clo) {
+            if ($clo['cqi_required']) {
+                $cqi_list[] = ['subject_code' => $sub['subject_code'] . ' · ' . level_label($sem['level_group']), 'subject_id' => (int)$sub['id']] + $clo;
+            }
         }
     }
 }
@@ -95,12 +98,12 @@ mysqli_stmt_close($stmt);
 $list = list_clamp($list, $roster_total);
 
 $stmt = mysqli_prepare($conn, "SELECT s.id as std_db_id, s.student_id, u.full_name, c.course_name AS course, s.year_of_study,
-                                      (SELECT COUNT(*) FROM student_enrollments e WHERE e.student_id = s.id AND e.semester_id = ?) AS subjects_entered,
-                                      (SELECT AVG(pr.total_score) FROM predictions pr WHERE pr.student_id = s.id AND pr.semester_id = ?) AS avg_score
+                                      (SELECT COUNT(*) FROM student_enrollments e WHERE e.student_id = s.id AND e.semester_id IN ($active_ids)) AS subjects_entered,
+                                      (SELECT AVG(pr.total_score) FROM predictions pr WHERE pr.student_id = s.id AND pr.semester_id IN ($active_ids)) AS avg_score
                                $filter
                                ORDER BY u.full_name
                                LIMIT ? OFFSET ?");
-mysqli_stmt_bind_param($stmt, "ii{$types}ii", $semester_id, $semester_id, ...[...$params, $list['limit'], $list['offset']]);
+mysqli_stmt_bind_param($stmt, "{$types}ii", ...[...$params, $list['limit'], $list['offset']]);
 mysqli_stmt_execute($stmt);
 $students_query = mysqli_stmt_get_result($stmt);
 mysqli_stmt_close($stmt);
@@ -380,7 +383,7 @@ require '../includes/page_start.php';
                     </td>
                     <td class="text-center pe-4">
                         <a href="view_student.php?id=<?php echo $row['std_db_id']; ?>"
-                           class="btn btn-sm px-3 py-1 rounded-2 text-white" style="background:#0D7377; font-size:0.75rem; font-weight:600; letter-spacing:0.3px;">
+                           class="btn btn-sm px-3 py-1 rounded-2 text-white" style="background:#0D7377; color:#FFFFFF; font-size:0.75rem; font-weight:600; letter-spacing:0.3px;">
                            <i class="bi bi-eye me-1"></i>View Profile
                         </a>
                     </td>

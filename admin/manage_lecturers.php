@@ -12,7 +12,6 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 $error   = "";
 require_once '../includes/flash.php';
@@ -137,7 +136,7 @@ redirect_after_success($success, $error, ['issued' => $issued]);
 // ── SECURE QUERY: Fetch staff (lecturers and administrators) ───────────
 $lecturers_query = "SELECT u.*, GROUP_CONCAT(s.subject_name SEPARATOR ', ') as subjects
                     FROM users u
-                    LEFT JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)
+                    LEFT JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id IN (" . active_semester_id_list($conn) . ")
                     LEFT JOIN subjects s ON s.id = ls.subject_id
                     WHERE u.role IN ('lecturer', 'admin')
                     GROUP BY u.id

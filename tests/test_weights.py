@@ -4,10 +4,16 @@ from helpers import *
 
 B = BASE
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active = 1"))
+# Weights are saved for a subject in every level's current intake (migration
+# 019). SEM is the Diploma intake, where the marks are; ACTIVE all of them.
+ACTIVE = active_semesters()
+SEM = ACTIVE['Diploma']
+ACTIVE_IDS = ','.join(map(str, ACTIVE.values()))
 SUB = int(sql(f"SELECT e.subject_id FROM performance p JOIN student_enrollments e ON e.id=p.enrollment_id WHERE e.semester_id={SEM} AND p.final_exam IS NOT NULL GROUP BY e.subject_id ORDER BY COUNT(*) DESC LIMIT 1"))
 CODE = sql(f"SELECT subject_code FROM subjects WHERE id={SUB}")
 saved_w = sql(f"SELECT weight_assignment, weight_midterm, weight_final_exam, weight_attendance FROM assessment_weights WHERE subject_id={SUB} AND semester_id={SEM}")
+saved_all = {sem: sql(f"SELECT weight_assignment, weight_midterm, weight_final_exam, weight_attendance FROM assessment_weights WHERE subject_id={SUB} AND semester_id={sem}")
+             for sem in ACTIVE.values()}
 audit_max = int(sql("SELECT COALESCE(MAX(id),0) FROM audit_logs"))
 stu_uid, stu_db = sql(f"SELECT s.user_id, s.id FROM students s JOIN student_enrollments e ON e.student_id=s.id JOIN performance p ON p.enrollment_id=e.id WHERE e.subject_id={SUB} AND e.semester_id={SEM} AND p.final_exam IS NOT NULL LIMIT 1").split('\t')
 lec_uid = sql(f"SELECT user_id FROM lecturer_subjects WHERE subject_id={SUB} AND semester_id={SEM}")
@@ -16,7 +22,7 @@ start_all = sql("SELECT * FROM predictions ORDER BY 1,2,3")
 def wvals(sub, sem):
     v = sql(f"SELECT weight_assignment, weight_midterm, weight_final_exam, weight_attendance FROM assessment_weights WHERE subject_id={sub} AND semester_id={sem}")
     return tuple(float(x) for x in v.split('\t')) if v else None
-before_other = sql(f"SELECT * FROM predictions WHERE NOT (subject_id={SUB} AND semester_id={SEM}) ORDER BY 1,2,3")
+before_other = sql(f"SELECT * FROM predictions WHERE NOT (subject_id={SUB} AND semester_id IN ({ACTIVE_IDS})) ORDER BY 1,2,3")
 test_sem = None
 
 def post_weights(a, m, f, t):
@@ -43,6 +49,8 @@ try:
     # Valid change
     r = post_weights('30', '20', '35', '15')
     check('valid weights saved', 'Weights for' in r.text and wvals(SUB, SEM) == (30, 20, 35, 15), wvals(SUB, SEM))
+    check("saved for every level's current intake", all(wvals(SUB, s) == (30, 20, 35, 15) for s in ACTIVE.values()),
+          {lvl: wvals(SUB, s) for lvl, s in ACTIVE.items()})
     audit = sql(f"SELECT details FROM audit_logs WHERE id>{audit_max} AND action='Assessment weights changed'")
     check('audit log records the change', 'Assignment 20% · Midterm 30% · Final 40% · Attendance 10% → Assignment 30% · Midterm 20% · Final 35% · Attendance 15%' in audit, audit)
     rows = sql(f"SELECT p.assignment, p.midterm, p.final_exam, p.attendance, pr.total_score, pr.result_status FROM performance p JOIN student_enrollments e ON e.id=p.enrollment_id JOIN predictions pr ON pr.student_id=e.student_id AND pr.subject_id=e.subject_id AND pr.semester_id=e.semester_id WHERE e.subject_id={SUB} AND e.semester_id={SEM}").splitlines()
@@ -53,7 +61,7 @@ try:
         band = 'Excellent' if expect >= 80 else 'Pass' if expect >= 60 else 'At Risk' if expect >= 50 else 'Fail'
         ok &= abs(expect - float(total)) < 0.006 and band == status
     check(f'predictions view uses new weights ({len(rows)} results)', ok and rows)
-    check('other subjects/semesters unchanged', sql(f"SELECT * FROM predictions WHERE NOT (subject_id={SUB} AND semester_id={SEM}) ORDER BY 1,2,3") == before_other)
+    check('other subjects/semesters unchanged', sql(f"SELECT * FROM predictions WHERE NOT (subject_id={SUB} AND semester_id IN ({ACTIVE_IDS})) ORDER BY 1,2,3") == before_other)
     w = sql(f"SELECT w_assignment, w_midterm, w_final_exam, w_attendance FROM early_risk_predictions WHERE subject_id={SUB} AND semester_id={SEM} LIMIT 1")
     check('early_risk view exposes weights', tuple(float(x) for x in w.split('\t')) == (0.3, 0.2, 0.35, 0.15), w)
 
@@ -86,7 +94,7 @@ try:
         check(f'database CHECK rejects total {85 + float(attendance):.2f}', bad.returncode != 0 and 'chk_weight_total' in bad.stderr)
 
     # Carry-over: a new semester inherits these weights; going back changes nothing.
-    sql("INSERT INTO semesters (semester_name, start_date, end_date, is_active) VALUES ('ZZ Weights Test', '2031-01-01', '2031-05-01', 0)")
+    sql("INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES ('ZZ Weights Test', 'Diploma', '2031-01-01', '2031-05-01', 0)")
     test_sem = int(sql("SELECT id FROM semesters WHERE semester_name='ZZ Weights Test'"))
     page = adm.get(f'{B}/admin/manage_semesters.php')
     adm.post(f'{B}/admin/manage_semesters.php', data={'csrf_token': csrf(page.text), 'activate_id': test_sem})
@@ -94,15 +102,16 @@ try:
     check('activation audit mentions weights', 'Assessment weights carried over' in sql(f"SELECT details FROM audit_logs WHERE id>{audit_max} AND action='Active semester changed' ORDER BY id DESC LIMIT 1"))
     page = adm.get(f'{B}/admin/manage_semesters.php')
     adm.post(f'{B}/admin/manage_semesters.php', data={'csrf_token': csrf(page.text), 'activate_id': SEM})
-    check('original semester active again', int(sql("SELECT id FROM semesters WHERE is_active=1")) == SEM)
+    check('original semester active again', active_semesters() == ACTIVE, active_semesters())
     check('re-activating keeps weights', wvals(SUB, SEM) == (30, 20, 35, 15), wvals(SUB, SEM))
 finally:
-    if saved_w:
-        a, m, f, t = saved_w.split('\t')
-        sql(f"UPDATE assessment_weights SET weight_assignment={a}, weight_midterm={m}, weight_final_exam={f}, weight_attendance={t} WHERE subject_id={SUB} AND semester_id={SEM}")
-    else:
-        sql(f"DELETE FROM assessment_weights WHERE subject_id={SUB} AND semester_id={SEM}")
-    sql(f"UPDATE semesters SET is_active = (id = {SEM})")
+    for sem, saved in saved_all.items():
+        if saved:
+            a, m, f, t = saved.split('\t')
+            sql(f"UPDATE assessment_weights SET weight_assignment={a}, weight_midterm={m}, weight_final_exam={f}, weight_attendance={t} WHERE subject_id={SUB} AND semester_id={sem}")
+        else:
+            sql(f"DELETE FROM assessment_weights WHERE subject_id={SUB} AND semester_id={sem}")
+    restore_active(ACTIVE.values())
     if test_sem:
         sql(f"DELETE FROM lecturer_subjects WHERE semester_id={test_sem}; DELETE FROM assessment_weights WHERE semester_id={test_sem}; DELETE FROM semesters WHERE id={test_sem}")
     sql(f"DELETE FROM audit_logs WHERE id > {audit_max}")

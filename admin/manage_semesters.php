@@ -6,10 +6,19 @@ require '../includes/csrf.php';
 require '../includes/semester.php';
 require '../includes/notifications.php';
 
+// ── Intakes per level ───────────────────────────────────────────────────
+// Diploma, Bachelor and Postgraduate each keep their own list of
+// semesters (intakes such as January, June, September) and at most one
+// active one (migration 019). A tab per level; each semester can be
+// edited (name, dates), made the level's active one, deactivated, or
+// deleted while it has no enrolments or marks.
+
 $error   = "";
 require_once '../includes/flash.php';
 $flash   = flash_take();
 $success = $flash['success'] ?? "";
+
+$level = is_string($_GET['level'] ?? null) && isset(LEVEL_GROUPS[$_GET['level']]) ? $_GET['level'] : 'Diploma';
 
 // Accepts a YYYY-MM-DD string from an <input type="date">.
 function valid_date($d) {
@@ -17,62 +26,126 @@ function valid_date($d) {
     return $dt && $dt->format('Y-m-d') === $d;
 }
 
+function semester_row($conn, $id) {
+    $stmt = mysqli_prepare($conn, "SELECT * FROM semesters WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $id);
+    mysqli_stmt_execute($stmt);
+    $row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    return $row;
+}
+
+// Name, dates and uniqueness within the level. Returns an error or ''.
+function semester_form_error($conn, $name, $start, $end, $level, $except_id = 0) {
+    if ($name === '' || !valid_date($start) || !valid_date($end)) {
+        return "Semester name, start date and end date are required.";
+    }
+    if (mb_strlen($name) > 50) {
+        return "Semester name is too long (max 50 characters).";
+    }
+    if ($end <= $start) {
+        return "The end date must be after the start date.";
+    }
+    $stmt = mysqli_prepare($conn, "SELECT id FROM semesters WHERE semester_name = ? AND level_group = ? AND id <> ?");
+    mysqli_stmt_bind_param($stmt, "ssi", $name, $level, $except_id);
+    mysqli_stmt_execute($stmt);
+    $dupe = mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0;
+    mysqli_stmt_close($stmt);
+    return $dupe ? level_label($level) . " already has a semester called \"$name\"." : '';
+}
+
+// Users whose students are in this level, for notifications.
+function level_student_user_ids($conn, $level) {
+    $stmt = mysqli_prepare($conn, "SELECT s.user_id FROM students s JOIN courses c ON c.id = s.course_id WHERE " . level_group_where($level));
+    mysqli_stmt_execute($stmt);
+    $ids = array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC), 'user_id');
+    mysqli_stmt_close($stmt);
+    return $ids;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         $error = "Your session expired or the request could not be verified. Please try again.";
 
-    // ── Add a semester ─────────────────────────────────────────────────
+    // ── Add a semester to a level ──────────────────────────────────────
     } elseif (isset($_POST['add_semester'])) {
         $name  = trim(post_string('semester_name'));
         $start = post_string('start_date');
         $end   = post_string('end_date');
+        $level = isset(LEVEL_GROUPS[post_string('level_group')]) ? post_string('level_group') : $level;
 
-        if ($name === '' || !valid_date($start) || !valid_date($end)) {
-            $error = "Semester name, start date and end date are required.";
-        } elseif (mb_strlen($name) > 50) {
-            $error = "Semester name is too long (max 50 characters).";
-        } elseif ($end <= $start) {
-            $error = "The end date must be after the start date.";
-        } else {
-            $stmt = mysqli_prepare($conn, "SELECT id FROM semesters WHERE semester_name = ?");
-            mysqli_stmt_bind_param($stmt, "s", $name);
+        $error = semester_form_error($conn, $name, $start, $end, $level);
+        if ($error === '') {
+            $stmt = mysqli_prepare($conn, "INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 0)");
+            mysqli_stmt_bind_param($stmt, "ssss", $name, $level, $start, $end);
             mysqli_stmt_execute($stmt);
-            $dupe = mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0;
             mysqli_stmt_close($stmt);
+            audit_log($conn, 'Semester added', level_label($level) . ": $name ($start to $end)");
+            $success = level_label($level) . " semester \"$name\" added. Set it active when the intake starts.";
+        }
 
-            if ($dupe) {
-                $error = "A semester with that name already exists.";
-            } else {
-                $stmt = mysqli_prepare($conn, "INSERT INTO semesters (semester_name, start_date, end_date, is_active) VALUES (?, ?, ?, 0)");
-                mysqli_stmt_bind_param($stmt, "sss", $name, $start, $end);
+    // ── Edit a semester's name and dates ───────────────────────────────
+    } elseif (isset($_POST['edit_id'])) {
+        $sem   = semester_row($conn, (int)$_POST['edit_id']);
+        $name  = trim(post_string('semester_name'));
+        $start = post_string('start_date');
+        $end   = post_string('end_date');
+        if (!$sem) {
+            $error = "Semester not found.";
+        } else {
+            $level = $sem['level_group'];
+            $error = semester_form_error($conn, $name, $start, $end, $level, (int)$sem['id']);
+            if ($error === '') {
+                $stmt = mysqli_prepare($conn, "UPDATE semesters SET semester_name = ?, start_date = ?, end_date = ? WHERE id = ?");
+                mysqli_stmt_bind_param($stmt, "sssi", $name, $start, $end, $sem['id']);
                 mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
-                audit_log($conn, 'Semester added', "Semester: $name ($start to $end)");
-                $success = "Semester \"$name\" added. Activate it when it starts.";
+                audit_log($conn, 'Semester edited', level_label($level) . ": {$sem['semester_name']} ({$sem['start_date']} to {$sem['end_date']})"
+                    . " → $name ($start to $end)");
+                $success = "Semester \"$name\" updated.";
             }
         }
 
-    // ── Make a semester the active one (exactly one is active) ──────────
+    // ── Make a semester its level's active one ─────────────────────────
     } elseif (isset($_POST['activate_id'])) {
-        $id = (int)$_POST['activate_id'];
-        mysqli_begin_transaction($conn);
-        $prev_id = get_active_semester_id($conn);
-        mysqli_query($conn, "UPDATE semesters SET is_active = 0");
-        $stmt = mysqli_prepare($conn, "UPDATE semesters SET is_active = 1 WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, "i", $id);
-        mysqli_stmt_execute($stmt);
-        $found = mysqli_stmt_affected_rows($stmt) > 0;
-        mysqli_stmt_close($stmt);
-        if ($found) {
-            $sem_name = mysqli_fetch_assoc(mysqli_query($conn, "SELECT semester_name FROM semesters WHERE id = " . (int)$id))['semester_name'] ?? "id $id";
+        $sem = semester_row($conn, (int)$_POST['activate_id']);
+        if (!$sem) {
+            $error = "Semester not found.";
+        } elseif ($sem['is_active']) {
+            $error = "That semester is already active.";
+        } else {
+            $id       = (int)$sem['id'];
+            $level    = $sem['level_group'];
+            $sem_name = $sem['semester_name'];
+            $prev     = active_semester_for_level($conn, $level);
+            $prev_id  = $prev ? $prev['id'] : 0;
+            if (!$prev) {
+                // The level had no active semester: carry over from its latest one.
+                $stmt = mysqli_prepare($conn, "SELECT id FROM semesters WHERE level_group = ? AND id <> ? ORDER BY start_date DESC LIMIT 1");
+                mysqli_stmt_bind_param($stmt, "si", $level, $id);
+                mysqli_stmt_execute($stmt);
+                $prev_id = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['id'] ?? 0);
+                mysqli_stmt_close($stmt);
+            }
+
+            mysqli_begin_transaction($conn);
+            $stmt = mysqli_prepare($conn, "UPDATE semesters SET is_active = 0 WHERE level_group = ?");
+            mysqli_stmt_bind_param($stmt, "s", $level);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+            $stmt = mysqli_prepare($conn, "UPDATE semesters SET is_active = 1 WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "i", $id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+
             // Lecturers are assigned per semester. A semester with no
-            // assignments yet starts with the previous semester's, so
-            // lecturers keep their subjects until an admin changes them.
+            // assignments yet starts with the level's previous semester's,
+            // so lecturers keep their subjects until an admin changes them.
             // Rows whose lecturer was deleted (user_id NULL, migration 017)
             // are history only and aren't carried over.
             $copied = 0;
-            $has_any = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM lecturer_subjects WHERE semester_id = " . (int)$id))[0] > 0;
-            if (!$has_any && $prev_id > 0 && $prev_id !== $id) {
+            $has_any = mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM lecturer_subjects WHERE semester_id = $id"))[0] > 0;
+            if (!$has_any && $prev_id > 0) {
                 $stmt = mysqli_prepare($conn, "INSERT INTO lecturer_subjects (user_id, subject_id, semester_id)
                                                SELECT user_id, subject_id, ? FROM lecturer_subjects WHERE semester_id = ? AND user_id IS NOT NULL");
                 mysqli_stmt_bind_param($stmt, "ii", $id, $prev_id);
@@ -84,7 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // with no weights and no marks yet in this semester, so going
             // back to an earlier semester never changes its results.
             $weights_copied = 0;
-            if ($prev_id > 0 && $prev_id !== $id) {
+            if ($prev_id > 0) {
                 $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO assessment_weights (subject_id, semester_id, weight_assignment, weight_midterm, weight_final_exam, weight_attendance)
                                                SELECT w.subject_id, ?, w.weight_assignment, w.weight_midterm, w.weight_final_exam, w.weight_attendance
                                                FROM assessment_weights w
@@ -96,32 +169,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $weights_copied = mysqli_stmt_affected_rows($stmt);
                 mysqli_stmt_close($stmt);
             }
-            audit_log($conn, 'Active semester changed', "Semester: $sem_name" . ($copied ? " | Lecturer assignments carried over: $copied" : '')
+            $level_name = level_label($level);
+            audit_log($conn, 'Active semester changed', "$level_name: $sem_name" . ($copied ? " | Lecturer assignments carried over: $copied" : '')
                 . ($weights_copied ? " | Assessment weights carried over: $weights_copied" : ''));
-            if ($prev_id !== $id) {
-                $me = (int)$_SESSION['user_id'];
-                notify_role($conn, 'student', 'system', "$sem_name has started",
-                    "Your dashboard now shows your subjects and marks for $sem_name. Earlier semesters stay on your transcript.",
-                    'student/student_dashboard.php', 'semester');
-                notify_role($conn, 'lecturer', 'system', "$sem_name has started",
-                    "Marks, enrolments and early warnings now use $sem_name. Your subjects for it are under Enter Marks.",
-                    'lecturer/lecturer_dashboard.php', 'semester');
-                notify_role($conn, 'admin', 'system', "$sem_name is now the active semester",
-                    "{$_SESSION['full_name']} made $sem_name the active semester." . ($copied ? " $copied lecturer assignment(s) carried over." : ''),
-                    'admin/manage_semesters.php', 'semester', $me);
-            }
+
+            notify_users($conn, level_student_user_ids($conn, $level), 'system', "$sem_name has started",
+                "Your dashboard now shows your subjects and marks for $sem_name. Earlier semesters stay on your transcript.",
+                'student/student_dashboard.php', "semester:$level");
+            notify_role($conn, 'lecturer', 'system', "$level_name: $sem_name has started",
+                "$level_name classes now use $sem_name for marks, enrolments and early warnings. Your subjects are under Enter Marks.",
+                'lecturer/lecturer_dashboard.php', "semester:$level");
+            notify_role($conn, 'admin', 'system', "$level_name: $sem_name is now active",
+                "{$_SESSION['full_name']} made $sem_name the active $level_name semester." . ($copied ? " $copied lecturer assignment(s) carried over." : ''),
+                'admin/manage_semesters.php?level=' . $level, "semester:$level", (int)$_SESSION['user_id']);
             mysqli_commit($conn);
-            $success = "Active semester changed. Marks, enrolments and dashboards now use it; earlier semesters stay on students' transcripts."
-                     . ($copied ? " $copied lecturer assignment" . ($copied == 1 ? '' : 's') . " carried over from the previous semester — change them under Subjects." : '');
+            active_semesters($conn, true);
+
+            $success = "$sem_name is now the active $level_name semester. $level_name marks, enrolments and dashboards use it; earlier semesters stay on students' transcripts."
+                     . ($copied ? " $copied lecturer assignment" . ($copied == 1 ? '' : 's') . " carried over — change them under Subjects." : '');
+        }
+
+    // ── Deactivate: the level has no current intake until another is set ─
+    } elseif (isset($_POST['deactivate_id'])) {
+        $sem = semester_row($conn, (int)$_POST['deactivate_id']);
+        if (!$sem || !$sem['is_active']) {
+            $error = "That semester isn't active.";
         } else {
-            mysqli_rollback($conn);
-            $error = "Semester not found.";
+            $level = $sem['level_group'];
+            $stmt = mysqli_prepare($conn, "UPDATE semesters SET is_active = 0 WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "i", $sem['id']);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+            audit_log($conn, 'Semester deactivated', level_label($level) . ": {$sem['semester_name']}");
+            notify_role($conn, 'admin', 'system', level_label($level) . ": no active semester",
+                "{$_SESSION['full_name']} deactivated {$sem['semester_name']}. " . level_label($level) . " has no current intake until another semester is set active.",
+                'admin/manage_semesters.php?level=' . $level, "semester:$level", (int)$_SESSION['user_id']);
+            $success = "{$sem['semester_name']} deactivated. " . level_label($level) . " has no current intake until you set another semester active; its marks and enrolments are kept.";
         }
 
     // ── Delete a semester that has no academic data ─────────────────────
     } elseif (isset($_POST['delete_id'])) {
         $id = (int)$_POST['delete_id'];
-        $stmt = mysqli_prepare($conn, "SELECT is_active,
+        $stmt = mysqli_prepare($conn, "SELECT semester_name, level_group, is_active,
                     (SELECT COUNT(*) FROM performance p JOIN student_enrollments e ON e.id = p.enrollment_id WHERE e.semester_id = s.id) +
                     (SELECT COUNT(*) FROM student_enrollments WHERE semester_id = s.id) AS used
                 FROM semesters s WHERE id = ?");
@@ -133,27 +222,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$sem) {
             $error = "Semester not found.";
         } elseif ($sem['is_active']) {
-            $error = "The active semester can't be deleted.";
+            $error = "An active semester can't be deleted. Deactivate it first.";
         } elseif ($sem['used'] > 0) {
             $error = "This semester has enrolments or marks, so it can't be deleted.";
         } else {
-            $sem_name = mysqli_fetch_assoc(mysqli_query($conn, "SELECT semester_name FROM semesters WHERE id = " . (int)$id))['semester_name'] ?? "id $id";
+            $level = $sem['level_group'];
             $stmt = mysqli_prepare($conn, "DELETE FROM semesters WHERE id = ?");
             mysqli_stmt_bind_param($stmt, "i", $id);
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
-            audit_log($conn, 'Semester deleted', "Semester: $sem_name");
+            audit_log($conn, 'Semester deleted', level_label($level) . ": {$sem['semester_name']}");
             $success = "Semester deleted.";
         }
     }
 }
 
-redirect_after_success($success, $error);
+// Back to the tab of the level that was changed.
+redirect_after_success($success, $error, [], 'manage_semesters.php?level=' . urlencode($level));
 
-$semesters = mysqli_query($conn, "SELECT s.*,
+$active = active_semesters($conn);
+$stmt = mysqli_prepare($conn, "SELECT s.*,
         (SELECT COUNT(*) FROM student_enrollments e WHERE e.semester_id = s.id) AS enrolments,
         (SELECT COUNT(*) FROM performance p JOIN student_enrollments pe ON pe.id = p.enrollment_id WHERE pe.semester_id = s.id) AS mark_rows
-    FROM semesters s ORDER BY s.start_date DESC");
+    FROM semesters s WHERE s.level_group = ? ORDER BY s.is_active DESC, s.start_date DESC");
+mysqli_stmt_bind_param($stmt, "s", $level);
+mysqli_stmt_execute($stmt);
+$semesters = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+mysqli_stmt_close($stmt);
 
 $page_title = 'Semesters';
 require '../includes/page_start.php';
@@ -161,81 +256,178 @@ require '../includes/page_start.php';
         <div class="page-header">
             <div>
                 <h2><i class="bi bi-calendar3 me-2"></i>Semesters</h2>
-                <p>Marks, results and enrolments are recorded against the active semester.</p>
+                <p>Each level has its own intakes. Marks, results and enrolments for a level are recorded against its active semester.</p>
             </div>
         </div>
 
-        <div class="row g-4">
-            <div class="col-lg-4">
-                <div class="dashboard-card">
-                    <div class="card-header-title"><i class="bi bi-plus-circle"></i>Add Semester</div>
-                    <form method="POST">
-                        <?php echo csrf_field(); ?>
-                        <div class="mb-3">
-                            <label class="form-label" for="semester_name">Semester Name</label>
-                            <input type="text" name="semester_name" id="semester_name" class="form-control" placeholder="e.g. January 2027" maxlength="50" required>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="start_date">Start Date</label>
-                            <input type="date" name="start_date" id="start_date" class="form-control" required>
-                        </div>
-                        <div class="mb-4">
-                            <label class="form-label" for="end_date">End Date</label>
-                            <input type="date" name="end_date" id="end_date" class="form-control" required>
-                        </div>
-                        <button type="submit" name="add_semester" class="btn btn-primary-custom w-100">Add Semester</button>
-                    </form>
-                </div>
-            </div>
+        <nav class="level-tabs" aria-label="Level">
+            <?php foreach (LEVEL_GROUPS as $key => $label): ?>
+                <a href="?level=<?php echo urlencode($key); ?>" class="level-tab text-decoration-none<?php echo $key === $level ? ' active' : ''; ?>"
+                   <?php echo $key === $level ? 'aria-current="page"' : ''; ?>>
+                    <?php echo h($label); ?>
+                    <small class="text-level"><?php echo isset($active[$key]) ? 'Current: ' . h($active[$key]['semester_name']) : 'No active semester'; ?></small>
+                </a>
+            <?php endforeach; ?>
+        </nav>
 
-            <div class="col-lg-8">
+        <?php if (!isset($active[$level])): ?>
+            <div class="alert alert-bad py-2 mb-4"><i class="bi bi-exclamation-circle-fill me-2"></i><?php echo h(level_label($level)); ?> has no active semester, so its students see no current subjects and lecturers can't enter <?php echo h(level_label($level)); ?> marks. Set one of its semesters active below.</div>
+        <?php endif; ?>
+
                 <div class="dashboard-card">
-                    <div class="card-header-title"><i class="bi bi-list-ul"></i>All Semesters</div>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div class="card-header-title mb-0"><i class="bi bi-list-ul"></i><?php echo h(level_label($level)); ?> Semesters</div>
+                        <button type="button" class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addSemesterModal">
+                            <i class="bi bi-plus-circle me-1"></i>Add Semester
+                        </button>
+                    </div>
+                    <?php if ($semesters): ?>
                     <div class="table-responsive">
                         <table class="table mb-0">
                             <thead class="table-custom-header">
                                 <tr><th>Semester</th><th>Dates</th><th class="text-center">Enrolments</th><th class="text-center">Mark Records</th><th class="text-end">Action</th></tr>
                             </thead>
                             <tbody>
-                            <?php while ($s = mysqli_fetch_assoc($semesters)): ?>
+                            <?php foreach ($semesters as $s): ?>
                                 <tr>
                                     <td>
                                         <strong><?php echo h($s['semester_name']); ?></strong>
                                         <?php if ($s['is_active']): ?><span class="badge bg-success ms-1">Active</span><?php endif; ?>
                                     </td>
-                                    <td class="small"><?php echo date('d M Y', strtotime($s['start_date'])); ?> – <?php echo date('d M Y', strtotime($s['end_date'])); ?></td>
+                                    <td class="small text-nowrap"><?php echo date('d M Y', strtotime($s['start_date'])); ?> – <?php echo date('d M Y', strtotime($s['end_date'])); ?></td>
                                     <td class="text-center"><?php echo (int)$s['enrolments']; ?></td>
                                     <td class="text-center"><?php echo (int)$s['mark_rows']; ?></td>
-                                    <td class="text-end text-nowrap">
+                                    <td class="text-end">
+                                        <div class="d-inline-flex flex-wrap gap-1 justify-content-end text-nowrap">
                                         <?php if ($s['enrolments'] > 0): ?>
-                                            <div class="btn-group btn-group-sm me-1" role="group" aria-label="Downloads for <?php echo h($s['semester_name']); ?>">
+                                            <div class="btn-group btn-group-sm" role="group" aria-label="Downloads for <?php echo h($s['semester_name']); ?>">
                                                 <a href="export.php?type=results&amp;semester_id=<?php echo (int)$s['id']; ?>" class="btn btn-outline-secondary" title="Every enrolment's marks, total and status"><i class="bi bi-download me-1"></i>Results</a>
                                                 <a href="export.php?type=at_risk&amp;semester_id=<?php echo (int)$s['id']; ?>" class="btn btn-outline-secondary" title="At Risk / Fail results and early warnings">At-risk</a>
                                             </div>
                                         <?php endif; ?>
-                                        <?php if (!$s['is_active']): ?>
-                                            <form method="POST" class="d-inline" onsubmit="return confirm('Make this the active semester? New marks and enrolments will go into it.');">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editSemesterModal"
+                                                data-id="<?php echo (int)$s['id']; ?>" data-name="<?php echo h($s['semester_name']); ?>"
+                                                data-start="<?php echo h($s['start_date']); ?>" data-end="<?php echo h($s['end_date']); ?>">
+                                            <i class="bi bi-pencil-square me-1"></i>Edit
+                                        </button>
+                                        <?php if ($s['is_active']): ?>
+                                            <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="d-inline"
+                                                  onsubmit="return confirm('Deactivate <?php echo h(addslashes($s['semester_name'])); ?>? <?php echo h(addslashes(level_label($level))); ?> will have no current intake until you set another semester active. Its marks and enrolments are kept.');">
+                                                <?php echo csrf_field(); ?>
+                                                <input type="hidden" name="deactivate_id" value="<?php echo (int)$s['id']; ?>">
+                                                <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-pause-circle me-1"></i>Deactivate</button>
+                                            </form>
+                                        <?php else: ?>
+                                            <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="d-inline"
+                                                  onsubmit="return confirm('Make this the active <?php echo h(addslashes(level_label($level))); ?> semester? New <?php echo h(addslashes(level_label($level))); ?> marks and enrolments will go into it.');">
                                                 <?php echo csrf_field(); ?>
                                                 <input type="hidden" name="activate_id" value="<?php echo (int)$s['id']; ?>">
-                                                <button type="submit" class="btn btn-sm btn-outline-success">Set Active</button>
+                                                <button type="submit" class="btn btn-sm btn-outline-success"><i class="bi bi-play-circle me-1"></i>Set Active</button>
                                             </form>
                                             <?php if ($s['enrolments'] + $s['mark_rows'] == 0): ?>
-                                            <form method="POST" class="d-inline" onsubmit="return confirm('Delete this semester?');">
+                                            <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="d-inline" onsubmit="return confirm('Delete this semester?');">
                                                 <?php echo csrf_field(); ?>
                                                 <input type="hidden" name="delete_id" value="<?php echo (int)$s['id']; ?>">
-                                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash3 me-1"></i>Delete</button>
                                             </form>
                                             <?php endif; ?>
-                                        <?php else: ?>
-                                            <span class="text-muted small">Current</span>
                                         <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
-                            <?php endwhile; ?>
+                            <?php endforeach; ?>
                             </tbody>
                         </table>
                     </div>
+                    <?php else: ?>
+                        <div class="empty-state"><i class="bi bi-calendar-x"></i>No <?php echo h(level_label($level)); ?> semesters yet. Use Add Semester for the first intake.</div>
+                    <?php endif; ?>
                 </div>
+
+<div class="modal fade" id="addSemesterModal" tabindex="-1" aria-labelledby="addSemesterTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="modal-content">
+            <?php echo csrf_field(); ?>
+            <div class="modal-header">
+                <h5 class="modal-title" id="addSemesterTitle"><i class="bi bi-plus-circle me-2"></i>Add Semester</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-        </div>
-<?php require '../includes/page_end.php'; ?>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="level_group">Level</label>
+                    <select name="level_group" id="level_group" class="form-select">
+                        <?php foreach (LEVEL_GROUPS as $key => $label): ?>
+                            <option value="<?php echo h($key); ?>" <?php echo $key === $level ? 'selected' : ''; ?>><?php echo h($label); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="semester_name">Semester Name</label>
+                    <input type="text" name="semester_name" id="semester_name" class="form-control" placeholder="e.g. January 2027" maxlength="50" required>
+                </div>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="start_date">Start Date</label>
+                        <input type="date" name="start_date" id="start_date" class="form-control" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="end_date">End Date</label>
+                        <input type="date" name="end_date" id="end_date" class="form-control" required>
+                    </div>
+                </div>
+                <p class="small text-muted mt-3 mb-0">A new semester starts inactive. Set it active when the intake begins.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" name="add_semester" class="btn btn-primary-custom">Add Semester</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="editSemesterModal" tabindex="-1" aria-labelledby="editSemesterTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="modal-content">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="edit_id" id="edit_id">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editSemesterTitle"><i class="bi bi-pencil-square me-2"></i>Edit <?php echo h(level_label($level)); ?> Semester</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="edit_name">Semester Name</label>
+                    <input type="text" name="semester_name" id="edit_name" class="form-control" maxlength="50" required>
+                </div>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="edit_start">Start Date</label>
+                        <input type="date" name="start_date" id="edit_start" class="form-control" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="edit_end">End Date</label>
+                        <input type="date" name="end_date" id="edit_end" class="form-control" required>
+                    </div>
+                </div>
+                <p class="small text-muted mt-3 mb-0">Marks and enrolments stay in this semester; only its name and dates change.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary-custom">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php
+$page_scripts = <<<'JS'
+<script>
+document.getElementById('editSemesterModal').addEventListener('show.bs.modal', function (e) {
+    var b = e.relatedTarget;
+    document.getElementById('edit_id').value    = b.getAttribute('data-id');
+    document.getElementById('edit_name').value  = b.getAttribute('data-name');
+    document.getElementById('edit_start').value = b.getAttribute('data-start');
+    document.getElementById('edit_end').value   = b.getAttribute('data-end');
+});
+</script>
+JS;
+require '../includes/page_end.php'; ?>

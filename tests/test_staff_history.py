@@ -4,12 +4,13 @@ from helpers import *
 
 B = BASE
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active=1"))
+ACTIVE = active_semesters()
+SEM = ACTIVE["Diploma"]   # the intake with the test data (migration 019: one per level)
 audit_max = int(sql("SELECT COALESCE(MAX(id),0) FROM audit_logs"))
 adm = fake_session(1, 'admin')
 past = nxt = sub = lec = 0
 try:
-    sql("INSERT INTO semesters (semester_name, start_date, end_date, is_active) VALUES ('ZZ History Past', '2020-01-06', '2020-05-01', 0)")
+    sql("INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES ('ZZ History Past', 'Diploma', '2020-01-06', '2020-05-01', 0)")
     past = int(sql("SELECT id FROM semesters WHERE semester_name='ZZ History Past'"))
     sql("INSERT INTO subjects (subject_code, subject_name) VALUES ('ZZHIST01', 'ZZ History Test')")
     sub = int(sql("SELECT id FROM subjects WHERE subject_code='ZZHIST01'"))
@@ -31,18 +32,18 @@ try:
 
     # Activating the next semester copies real assignments only.
     real = int(sql(f"SELECT COUNT(*) FROM lecturer_subjects WHERE semester_id={SEM} AND user_id IS NOT NULL"))
-    sql("INSERT INTO semesters (semester_name, start_date, end_date, is_active) VALUES ('ZZ History Next', '2031-06-02', '2031-10-03', 0)")
+    sql("INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES ('ZZ History Next', 'Diploma', '2031-06-02', '2031-10-03', 0)")
     nxt = int(sql("SELECT id FROM semesters WHERE semester_name='ZZ History Next'"))
     page = adm.get(f'{B}/admin/manage_semesters.php')
     r = adm.post(f'{B}/admin/manage_semesters.php', data={'csrf_token': csrf(page.text), 'activate_id': nxt})
-    check('semester with history-only rows still activates', int(sql("SELECT id FROM semesters WHERE is_active=1")) == nxt and not PHP_ERROR.search(r.text))
+    check('semester with history-only rows still activates', active_semesters()['Diploma'] == nxt and not PHP_ERROR.search(r.text))
     check(f'only real assignments carried over ({real})', int(sql(f"SELECT COUNT(*) FROM lecturer_subjects WHERE semester_id={nxt}")) == real
           and sql(f"SELECT COUNT(*) FROM lecturer_subjects WHERE semester_id={nxt} AND user_id IS NULL") == '0')
     page = adm.get(f'{B}/admin/manage_semesters.php')
     adm.post(f'{B}/admin/manage_semesters.php', data={'csrf_token': csrf(page.text), 'activate_id': SEM})
-    check('original semester active again', int(sql("SELECT id FROM semesters WHERE is_active=1")) == SEM)
+    check('original semester active again', active_semesters() == ACTIVE, active_semesters())
 finally:
-    sql(f"UPDATE semesters SET is_active = (id = {SEM})")
+    restore_active(ACTIVE.values())
     if nxt:
         sql(f"DELETE FROM lecturer_subjects WHERE semester_id={nxt}; DELETE FROM assessment_weights WHERE semester_id={nxt}; DELETE FROM semesters WHERE id={nxt}")
     if sub:

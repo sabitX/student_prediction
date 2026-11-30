@@ -42,7 +42,19 @@ if (!obe_subject_outcomes($conn, [$subject_id])) {
 }
 $plos = obe_plos($conn);
 
-$semester_id = get_active_semester_id($conn);
+// Weights are saved for this subject in every level's current intake.
+// Figures on this page (attainment, finished results) come from the
+// subject's busiest current intake.
+$active      = active_semesters($conn);
+$semester_id = 0;
+$busiest     = -1;
+foreach ($active as $sem) {
+    $n = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM student_enrollments WHERE subject_id = $subject_id AND semester_id = {$sem['id']}"))[0];
+    if ($n > $busiest) {
+        [$busiest, $semester_id] = [$n, $sem['id']];
+    }
+}
+$shown_semester = $semester_id ? active_semester_by_id($conn, $semester_id) : null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
     $error = "Your session expired or the request could not be verified. Please try again.";
@@ -54,23 +66,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
         $error = "Set an active semester first; weights are set per semester.";
     } else {
         $before = assessment_weights($conn, $subject_id, $semester_id);
-        $error  = save_assessment_weights($conn, $subject_id, $semester_id, $posted);
+        foreach ($active as $sem) {
+            $error = $error ?: save_assessment_weights($conn, $subject_id, $sem['id'], $posted);
+        }
         if (!$error) {
             $after = assessment_weights($conn, $subject_id, $semester_id);
-            audit_log($conn, 'Assessment weights changed', "Subject: {$subject['subject_code']} | Semester: " . get_active_semester_name($conn)
-                . " | " . weights_label($before) . " → " . weights_label($after));
-            $stmt = mysqli_prepare($conn, "SELECT user_id FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ? AND user_id IS NOT NULL");
-            mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
+            audit_log($conn, 'Assessment weights changed', "Subject: {$subject['subject_code']} | Current intakes: "
+                . implode(', ', array_map('semester_label', $active)) . " | " . weights_label($before) . " → " . weights_label($after));
+            $stmt = mysqli_prepare($conn, "SELECT DISTINCT user_id FROM lecturer_subjects
+                                           WHERE subject_id = ? AND semester_id IN (" . active_semester_id_list($conn) . ") AND user_id IS NOT NULL");
+            mysqli_stmt_bind_param($stmt, "i", $subject_id);
             mysqli_stmt_execute($stmt);
-            $lecturer = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            $lecturers = array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC), 'user_id');
             mysqli_stmt_close($stmt);
-            if ($lecturer && weights_label($before) !== weights_label($after)) {
-                notify($conn, $lecturer['user_id'], 'teaching', "Assessment weights changed: {$subject['subject_code']}",
+            if (weights_label($before) !== weights_label($after)) {
+                notify_users($conn, $lecturers, 'teaching', "Assessment weights changed: {$subject['subject_code']}",
                     "The admin office changed the weights for {$subject['subject_code']} this semester: " . weights_label($before) . " → " . weights_label($after)
                     . ". Totals and statuses now use the new weights.",
-                    'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "weights:$subject_id:$semester_id");
+                    'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "weights:$subject_id");
             }
-            $success = "Weights for {$subject['subject_code']} saved. This semester's totals and statuses now use them.";
+            $success = "Weights for {$subject['subject_code']} saved for every level's current intake. Their totals and statuses now use them.";
         }
     }
 
@@ -202,12 +217,13 @@ require '../includes/page_start.php';
     </div>
 
     <div class="dashboard-card">
-        <div class="card-header-title"><i class="bi bi-sliders text-primary"></i>Assessment Weights — <?php echo h(get_active_semester_name($conn)); ?></div>
+        <div class="card-header-title"><i class="bi bi-sliders text-primary"></i>Assessment Weights — current intakes</div>
         <?php if (!$semester_id): ?>
             <p class="text-muted mb-0" style="font-size:0.88rem;">Set an active semester first; weights are set per semester.</p>
         <?php else: ?>
         <p class="text-muted" style="font-size:0.82rem;">
-            How much each mark counts towards this subject's total this semester. Each must be <?php echo WEIGHT_MIN; ?>–<?php echo WEIGHT_MAX; ?>%, and the four weights must add up to exactly 100%.
+            How much each mark counts towards this subject's total in every level's current intake
+            (<?php echo h(implode('; ', array_map('semester_label', $active))); ?>). Each must be <?php echo WEIGHT_MIN; ?>–<?php echo WEIGHT_MAX; ?>%, and the four weights must add up to exactly 100%.
             Earlier semesters keep the weights they used, so published results never change. A new semester starts with these.
         </p>
         <form method="POST" id="weightsForm">
@@ -247,7 +263,7 @@ require '../includes/page_start.php';
                         <th>Description</th>
                         <th style="width:210px;">Bloom's Level</th>
                         <th style="width:250px;">Programme Outcome</th>
-                        <th class="text-center" style="width:140px;">Attained this semester</th>
+                        <th class="text-center" style="width:140px;">Attained<?php echo $shown_semester ? "<br><span class=\"fw-normal small\">" . h(semester_label($shown_semester)) . "</span>" : ""; ?></th>
                     </tr>
                 </thead>
                 <tbody>

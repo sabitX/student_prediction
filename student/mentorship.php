@@ -9,7 +9,6 @@ $user_id = $_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 // ── SECURE QUERY: Fetch Student Profile ───────────────────────────────
 $stmt_student = mysqli_prepare($conn, "SELECT s.*, c.course_name AS course, c.academic_level, u.full_name, u.email
@@ -29,7 +28,10 @@ mysqli_stmt_close($stmt_student);
 
 require '../includes/mentorship.php';
 
-$semester_id = get_active_semester_id($conn);
+// The current semester of this student's level (each level has its own intake).
+$my_semester     = student_active_semester($conn, $student_db_id);
+$semester_id     = $my_semester ? $my_semester['id'] : 0;
+$active_semester = h($my_semester ? $my_semester['semester_name'] : 'No current intake');
 require_once '../includes/flash.php';
 $flash_data   = flash_take();
 $book_error   = '';
@@ -43,13 +45,12 @@ if (isset($_POST['book_session'])) {
     $subject_id = (int)($_POST['subject_id'] ?? 0);
     $notes      = trim(post_string('meeting_notes'));
     [$when, $date_error] = parse_session_datetime(post_string('session_date'));
-    $mentor = valid_mentor_for_subject($conn, $mentor_id, $subject_id, (int)$user_id);
+    $mentor = valid_mentor_for_subject($conn, $mentor_id, $subject_id, (int)$user_id, $semester_id);
 
     // Help is only for subjects this student takes this semester.
     $stmt_enr = mysqli_prepare($conn, "SELECT 1 FROM student_enrollments e JOIN subjects sub ON sub.id = e.subject_id
                                        WHERE e.student_id = ? AND e.subject_id = ? AND e.semester_id = ? AND sub.is_archived = 0");
-    $enr_semester = get_active_semester_id($conn);
-    mysqli_stmt_bind_param($stmt_enr, "iii", $student_db_id, $subject_id, $enr_semester);
+    mysqli_stmt_bind_param($stmt_enr, "iii", $student_db_id, $subject_id, $semester_id);
     mysqli_stmt_execute($stmt_enr);
     $is_enrolled = mysqli_num_rows(mysqli_stmt_get_result($stmt_enr)) > 0;
     mysqli_stmt_close($stmt_enr);
@@ -166,7 +167,7 @@ if (!in_array($search_subject, $enrolled_ids, true)) {
 
 if ($search_subject > 0) {
     $search_done = true;
-    $mentors = find_mentors($conn, $search_subject, (int)$user_id);
+    $mentors = find_mentors($conn, $search_subject, (int)$user_id, $semester_id);
 }
 
 // ── SECURE QUERY: My Sessions (as mentee) ─────────────────────────────

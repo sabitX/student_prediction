@@ -7,7 +7,8 @@ from helpers import *
 B = BASE
 API = f'{B}/notifications/api.php'
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active=1"))
+ACTIVE = active_semesters()
+SEM = ACTIVE["Diploma"]   # the intake with the test data (migration 019: one per level)
 COURSE = int(sql("SELECT id FROM courses ORDER BY id LIMIT 1"))
 audit_max = int(sql("SELECT COALESCE(MAX(id),0) FROM audit_logs"))
 support_max = int(sql("SELECT COALESCE(MAX(id),0) FROM support_requests"))

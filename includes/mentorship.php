@@ -17,11 +17,13 @@ define('SESSION_NOTES_MAX', 500);
 require_once __DIR__ . '/notifications.php';
 
 // Every mentor available for a subject, excluding the requesting user.
-function find_mentors($conn, $subject_id, $exclude_user_id) {
+// $semester_id: the student's current semester (their level's intake),
+// whose lecturer for the subject can be booked.
+function find_mentors($conn, $subject_id, $exclude_user_id, $semester_id) {
     $stmt = mysqli_prepare($conn,
         "SELECT u.id, u.full_name, u.email, 'Lecturer' AS mentor_type
          FROM users u
-         JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)
+         JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id = ?
          JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
          WHERE u.role = 'lecturer' AND ls.subject_id = ?
          UNION
@@ -32,7 +34,7 @@ function find_mentors($conn, $subject_id, $exclude_user_id) {
          JOIN subjects sub ON sub.id = pr.subject_id AND sub.is_archived = 0
          WHERE u.id <> ?
          ORDER BY mentor_type, full_name");
-    mysqli_stmt_bind_param($stmt, "iii", $subject_id, $subject_id, $exclude_user_id);
+    mysqli_stmt_bind_param($stmt, "iiii", $semester_id, $subject_id, $subject_id, $exclude_user_id);
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     mysqli_stmt_close($stmt);
@@ -40,8 +42,8 @@ function find_mentors($conn, $subject_id, $exclude_user_id) {
 }
 
 // The matching mentor row if $mentor_id may mentor $subject_id, else null.
-function valid_mentor_for_subject($conn, $mentor_id, $subject_id, $exclude_user_id) {
-    foreach (find_mentors($conn, $subject_id, $exclude_user_id) as $m) {
+function valid_mentor_for_subject($conn, $mentor_id, $subject_id, $exclude_user_id, $semester_id) {
+    foreach (find_mentors($conn, $subject_id, $exclude_user_id, $semester_id) as $m) {
         if ((int)$m['id'] === (int)$mentor_id) {
             return $m;
         }

@@ -11,7 +11,6 @@ $user_id =$_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 // ── SECURE QUERY: Fetch Student ID & Name ──────────────────────────────
 $stmt_student = mysqli_prepare($conn, "SELECT s.id, u.full_name FROM students s JOIN users u ON s.user_id = u.id WHERE s.user_id = ?");
@@ -27,7 +26,10 @@ $student_name  =$student['full_name'];
 mysqli_stmt_close($stmt_student);
 
 // Only the student's own active (non-archived) subjects this semester.
-$semester_id = get_active_semester_id($conn);
+// The current semester of this student's level (each level has its own intake).
+$my_semester     = student_active_semester($conn, $student_db_id);
+$semester_id     = $my_semester ? $my_semester['id'] : 0;
+$active_semester = h($my_semester ? $my_semester['semester_name'] : 'No current intake');
 $stmt_subs = mysqli_prepare($conn, "SELECT sub.id, sub.subject_code, sub.subject_name
                                     FROM student_enrollments e JOIN subjects sub ON sub.id = e.subject_id
                                     WHERE e.student_id = ? AND e.semester_id = ? AND sub.is_archived = 0
@@ -245,10 +247,10 @@ require '../includes/page_start.php';
             <small class="text-muted d-block" style="line-height: 1.6;">
                 <strong style="color:#1A3A5C;">Scoring Formula:</strong><br>
                 <span id="formula-text"></span><br>
-                <span style="color:#198754;">≥80 Excellent</span> &nbsp;|&nbsp;
+                <span style="color:#146C43;">≥80 Excellent</span> &nbsp;|&nbsp;
                 <span style="color:#2563EB;">≥60 Pass</span> &nbsp;|&nbsp;
-                <span style="color:#F59E0B;">≥50 At Risk</span> &nbsp;|&nbsp;
-                <span style="color:#DC2626;">&lt;50 Fail</span>
+                <span style="color:#A84D08;">≥50 At Risk</span> &nbsp;|&nbsp;
+                <span style="color:#B91C1C;">&lt;50 Fail</span>
             </small>
         </div>
     </div>

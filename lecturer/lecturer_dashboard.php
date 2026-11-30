@@ -13,7 +13,8 @@ $user_id    = $_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
+// Each level has its own current intake; the header shows them all.
+$active_semester = h(current_intake_summary($conn) ?? implode(' · ', array_map('semester_label', active_semesters($conn))));
 
 require '../includes/mentorship.php';
 require '../includes/marks.php';
@@ -22,13 +23,15 @@ require_once '../includes/mailer.php';
 require_once '../includes/audit.php';
 require '../includes/obe.php';
 
-$semester_id = get_active_semester_id($conn);
+$active_ids = active_semester_id_list($conn);   // ints, for IN (...)
 
 // ── SECURE POST: CQI ACTION for a CLO that missed its target ───────────────
 // obe_save_cqi() checks the CLO belongs to one of this lecturer's subjects
-// and recalculates the attainment itself.
+// in that semester and recalculates the attainment itself. The semester
+// must be a current one.
 if (isset($_POST['log_cqi']) && csrf_verify()) {
-    [$ok, $msg] = obe_save_cqi($conn, (int)$user_id, (int)($_POST['clo_id'] ?? 0), $semester_id,
+    $cqi_semester = active_semester_by_id($conn, (int)($_POST['semester_id'] ?? 0));
+    [$ok, $msg] = obe_save_cqi($conn, (int)$user_id, (int)($_POST['clo_id'] ?? 0), $cqi_semester ? $cqi_semester['id'] : 0,
                                is_string($_POST['root_cause'] ?? null) ? $_POST['root_cause'] : '',
                                is_string($_POST['remedial_plan'] ?? null) ? $_POST['remedial_plan'] : '');
     $_SESSION['dashboard_flash'] = ['ok' => $ok, 'msg' => $msg];
@@ -48,8 +51,8 @@ if (isset($_POST['session_action']) && isset($_POST['sid']) && csrf_verify()) {
 $flash = $_SESSION['dashboard_flash'] ?? null;
 unset($_SESSION['dashboard_flash']);
 
-// ── Stats scoped to THIS lecturer's active subjects in the active semester
-// — the same enrolled roster Enter Marks shows, so the two pages agree.
+// ── Stats scoped to THIS lecturer's classes in the current semesters (each
+// level's active one) — the same rosters Enter Marks shows.
 $stmt_stats = mysqli_prepare($conn,
     "SELECT COUNT(DISTINCT e.student_id) AS students,
             SUM(pr.result_status = 'Excellent') AS excellent,
@@ -58,10 +61,10 @@ $stmt_stats = mysqli_prepare($conn,
             SUM(pr.result_status = 'Fail')      AS fail
      FROM lecturer_subjects ls
      JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
-     JOIN student_enrollments e ON e.subject_id = ls.subject_id AND e.semester_id = ls.semester_id AND e.semester_id = ?
+     JOIN student_enrollments e ON e.subject_id = ls.subject_id AND e.semester_id = ls.semester_id AND e.semester_id IN ($active_ids)
      LEFT JOIN predictions pr ON pr.student_id = e.student_id AND pr.subject_id = e.subject_id AND pr.semester_id = e.semester_id
      WHERE ls.user_id = ?");
-mysqli_stmt_bind_param($stmt_stats, "ii", $semester_id, $user_id);
+mysqli_stmt_bind_param($stmt_stats, "i", $user_id);
 mysqli_stmt_execute($stmt_stats);
 $st = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_stats));
 mysqli_stmt_close($stmt_stats);
@@ -104,8 +107,15 @@ mysqli_stmt_close($stmt_appr);
 
 // ── Mid-semester early-warning roster: my students whose final exam isn't
 // marked yet and whose marks so far raise a flag, most serious first.
-$roster = array_values(array_filter(early_warnings($conn, $semester_id, 'lecturer', $user_id),
-    fn($ew) => !$ew['analysis']['final_marked'] && $ew['analysis']['level'] !== 'ok'));
+// One list across every current semester (each level's intake).
+$roster = [];
+foreach (active_semesters($conn) as $sem) {
+    foreach (early_warnings($conn, $sem['id'], 'lecturer', $user_id) as $ew) {
+        if (!$ew['analysis']['final_marked'] && $ew['analysis']['level'] !== 'ok') {
+            $roster[] = $ew + ['level_group' => $sem['level_group'], 'semester_name' => $sem['semester_name']];
+        }
+    }
+}
 usort($roster, fn($x, $y) => [$x['analysis']['level'] !== 'critical', $x['analysis']['projected']]
                          <=> [$y['analysis']['level'] !== 'critical', $y['analysis']['projected']]);
 
@@ -128,9 +138,8 @@ if ((isset($_POST['ew_notify']) || isset($_POST['ew_notify_all'])) && csrf_verif
         $left_over = max(0, count($targets) - EW_EMAIL_BATCH);
         $targets   = array_slice($targets, 0, EW_EMAIL_BATCH);
         $sent = $failed = [];
-        $sem_name = get_active_semester_name($conn);
         foreach ($targets as $ew) {
-            if (ew_send_notice($conn, $ew, (int)$user_id, $full_name, $sem_name)) {
+            if (ew_send_notice($conn, $ew, (int)$user_id, $full_name, $ew['semester_name'])) {
                 $sent[] = "{$ew['full_name']} ({$ew['subject_code']})";
             } else {
                 $failed[] = $ew['full_name'];
@@ -153,16 +162,11 @@ if ((isset($_POST['ew_notify']) || isset($_POST['ew_notify_all'])) && csrf_verif
 }
 $ew_unsent = count(array_filter($roster, 'ew_needs_notice'));
 
-// ── CLO attainment per subject this semester, with CQI flags ───────────────
-$stmt_my_subs = mysqli_prepare($conn, "SELECT sub.id, sub.subject_code, sub.subject_name
-                                       FROM lecturer_subjects ls JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
-                                       WHERE ls.user_id = ? AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1) ORDER BY sub.subject_code");
-mysqli_stmt_bind_param($stmt_my_subs, "i", $user_id);
-mysqli_stmt_execute($stmt_my_subs);
-$my_subjects = mysqli_fetch_all(mysqli_stmt_get_result($stmt_my_subs), MYSQLI_ASSOC);
-mysqli_stmt_close($stmt_my_subs);
+// ── CLO attainment per class this semester, with CQI flags ─────────────────
+// Classes with students only: a class nobody is enrolled in has nothing to show.
+$my_subjects = lecturer_classes($conn, (int)$user_id, true);
 foreach ($my_subjects as &$sub) {
-    $sub['clos'] = obe_cohort_clo($conn, (int)$sub['id'], $semester_id);
+    $sub['clos'] = obe_cohort_clo($conn, $sub['subject_id'], $sub['semester_id']);
 }
 unset($sub);
 $cqi_open = 0;
@@ -254,7 +258,7 @@ require '../includes/page_start.php';
                 <div class="stat-card border-blue">
                     <h3 class="text-blue"><?php echo $total_students; ?></h3>
                     <p>Total Students</p>
-                    <small>enrolled this semester</small>
+                    <small>enrolled in your current classes</small>
                 </div>
             </div>
             <div class="col-md-3">
@@ -327,7 +331,7 @@ require '../includes/page_start.php';
                             <strong style="color:#1A3A5C;"><?php echo h($ew['full_name']); ?></strong><br>
                             <span class="text-muted" style="font-size:0.75rem;"><?php echo h($ew['student_code']); ?></span>
                         </td>
-                        <td><strong><?php echo h($ew['subject_code']); ?></strong></td>
+                        <td><strong><?php echo h($ew['subject_code']); ?></strong><br><span class="text-muted small"><?php echo h(level_label($ew['level_group'])); ?></span></td>
                         <td class="text-center text-nowrap">
                             <?php echo implode(' / ', array_map(fn($k) => $ew[$k] === null ? '—' : h(ew_pct($ew[$k])), ['assignment', 'midterm', 'attendance'])); ?>
                         </td>
@@ -382,7 +386,7 @@ require '../includes/page_start.php';
             <div class="empty-state"><i class="bi bi-journal"></i><p class="mb-0">No subjects are assigned to you.</p></div>
             <?php endif; ?>
             <?php foreach ($my_subjects as $sub): ?>
-            <h6 class="fw-bold mt-3 mb-2" style="color:#1A3A5C;"><?php echo h($sub['subject_code']); ?> <span class="text-muted fw-normal" style="font-size:0.85rem;"><?php echo h($sub['subject_name']); ?></span></h6>
+            <h6 class="fw-bold mt-3 mb-2" style="color:#1A3A5C;"><?php echo h($sub['subject_code']); ?> <span class="text-muted fw-normal" style="font-size:0.85rem;"><?php echo h($sub['subject_name'] . ' · ' . semester_label($sub)); ?></span></h6>
             <div class="table-responsive mb-2">
             <table class="table align-middle mb-0" style="font-size:0.85rem;">
                 <thead class="table-light">
@@ -428,8 +432,8 @@ require '../includes/page_start.php';
                             <?php endif; ?>
                             <?php if ($clo['pct'] !== null && ($clo['cqi_required'] || $clo['cqi'])): ?>
                             <button type="button" class="btn btn-action btn-complete" data-bs-toggle="modal" data-bs-target="#cqiModal"
-                                    data-clo="<?php echo (int)$clo['id']; ?>"
-                                    data-title="<?php echo h($sub['subject_code'] . ' ' . $clo['clo_code'] . ' — ' . number_format($clo['pct'], 0) . '% attained (KPI ' . number_format($clo['kpi'], 0) . '%)'); ?>"
+                                    data-clo="<?php echo (int)$clo['id']; ?>" data-semester="<?php echo (int)$sub['semester_id']; ?>"
+                                    data-title="<?php echo h(class_label($sub) . ' ' . $clo['clo_code'] . ' — ' . number_format($clo['pct'], 0) . '% attained (KPI ' . number_format($clo['kpi'], 0) . '%)'); ?>"
                                     data-cause="<?php echo h($clo['cqi']['root_cause'] ?? ''); ?>"
                                     data-plan="<?php echo h($clo['cqi']['remedial_plan'] ?? ''); ?>">
                                 <i class="bi bi-pencil-square me-1"></i><?php echo $clo['cqi'] ? 'Edit' : 'Log action'; ?>
@@ -609,6 +613,7 @@ ob_start();
             <form method="POST">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="clo_id" id="cqi_clo">
+                <input type="hidden" name="semester_id" id="cqi_semester">
                 <div class="modal-body">
                     <p class="small text-muted" id="cqi_title"></p>
                     <label class="form-label fw-semibold" for="cqi_cause">Root cause</label>
@@ -636,6 +641,7 @@ document.getElementById('rescheduleModal').addEventListener('show.bs.modal', fun
 document.getElementById('cqiModal').addEventListener('show.bs.modal', function (e) {
     const d = e.relatedTarget.dataset;
     document.getElementById('cqi_clo').value         = d.clo;
+    document.getElementById('cqi_semester').value    = d.semester;
     document.getElementById('cqi_title').textContent = d.title;
     document.getElementById('cqi_cause').value       = d.cause;
     document.getElementById('cqi_plan').value        = d.plan;

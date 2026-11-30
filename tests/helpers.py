@@ -36,6 +36,20 @@ def sql_may_fail(query):
     return subprocess.run(MYSQL + [query], capture_output=True, text=True, encoding='utf-8')
 
 
+def active_semesters():
+    """{level_group: semester id} of every level's active semester (migration 019)."""
+    out = sql("SELECT level_group, id FROM semesters WHERE is_active=1")
+    pairs = [line.split('\t') for line in out.splitlines()]
+    return {level: int(sem_id) for level, sem_id in pairs}
+
+
+def restore_active(ids):
+    """Makes exactly these semesters active again (at most one per level)."""
+    sql("UPDATE semesters SET is_active = 0")
+    if ids:
+        sql(f"UPDATE semesters SET is_active = 1 WHERE id IN ({','.join(str(int(i)) for i in ids)})")
+
+
 def check(name, cond, extra=''):
     _results.append((name, bool(cond)))
     print(('PASS ' if cond else 'FAIL ') + name + ((' -- ' + str(extra)) if extra and not cond else ''), flush=True)

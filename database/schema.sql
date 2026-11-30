@@ -2,7 +2,7 @@
 -- Fresh install: create the database `student_prediction`
 -- (CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci), import this file as a
 -- user that can CREATE TRIGGER (e.g. root), then follow README
--- "First-time setup". Existing installs: run database/migrations/001–018
+-- "First-time setup". Existing installs: run database/migrations/001–019
 -- in order instead.
 --
 -- Generated from a database with all migrations applied, so a fresh
@@ -189,16 +189,20 @@ CREATE TABLE `plos` (
   CONSTRAINT `chk_plo_pcts` CHECK (`target_threshold` between 0 and 100 and `cohort_kpi_pct` between 0 and 100)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Each semester belongs to one level (an intake); at most one active per
+-- level (migration 019).
 CREATE TABLE `semesters` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `semester_name` varchar(50) NOT NULL,
+  `level_group` enum('Diploma','Bachelor','Postgraduate') NOT NULL,
   `start_date` date NOT NULL,
   `end_date` date NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `active_flag` tinyint(1) GENERATED ALWAYS AS (if(`is_active` = 1,1,NULL)) STORED,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_one_active` (`active_flag`),
+  UNIQUE KEY `uniq_one_active_per_level` (`level_group`,`active_flag`),
+  KEY `idx_semesters_level` (`level_group`,`start_date`),
   CONSTRAINT `chk_semesters_dates` CHECK (`end_date` > `start_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

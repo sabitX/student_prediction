@@ -12,7 +12,7 @@ $user_id    = $_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
+$active_semester = h(current_intake_summary($conn) ?? implode(' · ', array_map('semester_label', active_semesters($conn))));
 
 // ── SECURE QUERY: AUDIT LOGS ─────────────────────────────────────────────
 $stmt_logs = mysqli_prepare($conn, "SELECT action, details, created_at FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 200");

@@ -19,6 +19,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require __DIR__ . '/../config/config.php';
+require __DIR__ . '/../includes/semester.php';
 
 const DEMO_SEMESTERS = [
     ['Demo — January 2026', '2026-01-05', '2026-04-24'],
@@ -57,10 +58,9 @@ mysqli_stmt_close($stmt);
 
 $subjects = array_column(mysqli_fetch_all(mysqli_query($conn, "SELECT id FROM subjects WHERE is_archived = 0 ORDER BY subject_code"), MYSQLI_ASSOC), 'id');
 $students = mysqli_fetch_all(mysqli_query($conn,
-    "SELECT s.id, s.student_id, AVG(pr.total_score) AS current_avg
-     FROM students s LEFT JOIN predictions pr ON pr.student_id = s.id
+    "SELECT s.id, s.student_id, " . level_group_sql('c') . " AS level_group, AVG(pr.total_score) AS current_avg
+     FROM students s JOIN courses c ON c.id = s.course_id LEFT JOIN predictions pr ON pr.student_id = s.id
      GROUP BY s.id ORDER BY s.id"), MYSQLI_ASSOC);
-$active = mysqli_fetch_row(mysqli_query($conn, "SELECT id FROM semesters WHERE is_active = 1"))[0] ?? null;
 if (count($subjects) < 4 || !$students) {
     echo "Needs at least 4 active subjects and one student.\n";
     exit(1);
@@ -69,18 +69,23 @@ if (count($subjects) < 4 || !$students) {
 $clamp = fn($v) => max(0, min(100, round($v, 2)));
 mysqli_begin_transaction($conn);
 try {
+    // One copy of each demo semester per level (each level has its own
+    // intakes, migration 019): $sem_ids[k][level_group] = semester id.
     $sem_ids = [];
-    foreach (DEMO_SEMESTERS as [$name, $start, $end]) {
-        $stmt = mysqli_prepare($conn, "INSERT INTO semesters (semester_name, start_date, end_date, is_active) VALUES (?, ?, ?, 0)");
-        mysqli_stmt_bind_param($stmt, "sss", $name, $start, $end);
-        mysqli_stmt_execute($stmt);
-        $sem_ids[] = mysqli_insert_id($conn);
-        mysqli_stmt_close($stmt);
-        // The same lecturers taught the subjects then.
-        if ($active) {
-            $sem = end($sem_ids);
-            mysqli_query($conn, "INSERT INTO lecturer_subjects (user_id, subject_id, semester_id)
-                                 SELECT user_id, subject_id, $sem FROM lecturer_subjects WHERE semester_id = " . (int)$active . " AND user_id IS NOT NULL");
+    foreach (DEMO_SEMESTERS as $k => [$name, $start, $end]) {
+        foreach (array_keys(LEVEL_GROUPS) as $level) {
+            $stmt = mysqli_prepare($conn, "INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 0)");
+            mysqli_stmt_bind_param($stmt, "ssss", $name, $level, $start, $end);
+            mysqli_stmt_execute($stmt);
+            $sem = mysqli_insert_id($conn);
+            $sem_ids[$k][$level] = $sem;
+            mysqli_stmt_close($stmt);
+            // The same lecturers taught the subjects then.
+            $active = active_semester_for_level($conn, $level);
+            if ($active) {
+                mysqli_query($conn, "INSERT INTO lecturer_subjects (user_id, subject_id, semester_id)
+                                     SELECT user_id, subject_id, $sem FROM lecturer_subjects WHERE semester_id = " . (int)$active['id'] . " AND user_id IS NOT NULL");
+            }
         }
     }
 
@@ -91,7 +96,8 @@ try {
         mt_srand(crc32($st['student_id']));   // the same student always gets the same history
         $ability = $st['current_avg'] !== null ? (float)$st['current_avg'] : mt_rand(55, 85);
         $drift   = mt_rand(-8, 8);            // + improving, − declining over the two semesters
-        foreach ($sem_ids as $k => $sem) {
+        foreach ($sem_ids as $k => $by_level) {
+            $sem   = $by_level[$st['level_group']];
             $level = $ability - $drift * (count($sem_ids) - $k);
             for ($j = 0; $j < 4; $j++) {
                 $subject = $subjects[($i + $k * 4 + $j) % count($subjects)];

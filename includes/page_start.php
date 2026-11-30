@@ -11,7 +11,21 @@
 $full_name       = $_SESSION['full_name'];
 $first_name      = explode(' ', trim($full_name))[0];
 $initials        = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
+// Sidebar "current intake": a student's own level; every level for staff.
+$sidebar_intakes = [];
+if ($_SESSION['role'] === 'student') {
+    $stmt = mysqli_prepare($conn, "SELECT id FROM students WHERE user_id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $_SESSION['user_id']);
+    mysqli_stmt_execute($stmt);
+    $sidebar_student = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    $sidebar_intakes[''] = $sidebar_student ? current_intake_summary($conn, (int)$sidebar_student['id']) : 'No current intake';
+} else {
+    foreach (LEVEL_GROUPS as $sidebar_level => $sidebar_label) {
+        $sidebar_sem = active_semester_for_level($conn, $sidebar_level);
+        $sidebar_intakes[$sidebar_level === 'Diploma' ? 'Diploma' : $sidebar_label] = $sidebar_sem ? $sidebar_sem['semester_name'] : 'None active';
+    }
+}
 
 // The notification bell: unread count now, the rest from notifications/api.php.
 require_once __DIR__ . '/csrf.php';
@@ -29,8 +43,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=10" rel="stylesheet">
-    <link href="../assets/css/app.css?v=8" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=12" rel="stylesheet">
+    <link href="../assets/css/app.css?v=9" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -67,6 +81,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
         .nav-item-logout:hover .bi { color: #B42318; }
         .active-semester { padding: 18px 20px; background: #FFFFFF; text-align: center; border-top: 1px solid #E5E9F0; }
         .active-semester p { margin: 0; font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.6px; }
+        .active-semester .active-semester-level { display: block; font-size: 0.72rem; font-weight: 600; color: #64748B; text-transform: uppercase; letter-spacing: 0.4px; }
+        .active-semester .active-semester-name + .active-semester-name { margin-top: 8px; }
         .active-semester .active-semester-name { margin: 4px 0 0; color: #1A3A5C; font-weight: 700; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
 
         .main-content { margin-left: 240px; flex-grow: 1; padding: 32px; }
@@ -141,8 +157,10 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <aside class="sidebar">
         <?php require __DIR__ . '/sidebar.php'; ?>
         <div class="active-semester">
-            <p>Active Semester</p>
-            <p class="active-semester-name"><?php echo $active_semester; ?></p>
+            <p><?php echo $_SESSION['role'] === 'student' ? 'Current Intake' : 'Current Intakes'; ?></p>
+            <?php foreach ($sidebar_intakes as $sidebar_level => $sidebar_name): ?>
+                <p class="active-semester-name"><?php if ($sidebar_level !== ''): ?><span class="active-semester-level"><?php echo h($sidebar_level); ?></span><?php endif; ?><?php echo h($sidebar_name); ?></p>
+            <?php endforeach; ?>
         </div>
     </aside>
 

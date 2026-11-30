@@ -216,17 +216,18 @@ function obe_cohort_clo($conn, $subject_id, $semester_id) {
     return $clos;
 }
 
-// Institution-wide, one semester: per PLO, the share of student CLO
-// results (active subjects) that met the PLO's target.
+// Institution-wide, for one semester or a list of them (every level's
+// current intake): per PLO, the share of student CLO results (active
+// subjects) that met the PLO's target.
 // [plo_id => plo + ['results', 'attained', 'pct' (null if none)]].
-function obe_institution_plo($conn, $semester_id) {
+function obe_institution_plo($conn, $semester_ids) {
+    $ids = implode(',', array_map('intval', (array)$semester_ids)) ?: '0';
     $stmt = mysqli_prepare($conn, "SELECT e.subject_id, p.assignment, p.midterm, p.final_exam, p.attendance, " . WEIGHTS_COLS . "
                                    FROM performance p
                                    JOIN student_enrollments e ON e.id = p.enrollment_id
                                    " . WEIGHTS_JOIN . "
                                    JOIN subjects sub ON sub.id = e.subject_id AND sub.is_archived = 0
-                                   WHERE e.semester_id = ?");
-    mysqli_stmt_bind_param($stmt, "i", $semester_id);
+                                   WHERE e.semester_id IN ($ids)");
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     mysqli_stmt_close($stmt);

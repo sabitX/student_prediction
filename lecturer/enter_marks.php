@@ -14,39 +14,21 @@ $user_id    = $_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
-
 require '../includes/marks.php';
 
-$semester_id = get_active_semester_id($conn);
-
-// ── AUTHORIZATION: only the (non-archived) subjects this lecturer is
-// actually assigned to. subject_id from the URL is never trusted directly.
-$stmt_my_subs = mysqli_prepare($conn, "SELECT sub.id, sub.subject_code, sub.subject_name
-                                       FROM lecturer_subjects ls JOIN subjects sub ON sub.id = ls.subject_id
-                                       WHERE ls.user_id = ? AND sub.is_archived = 0
-                                         AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)
-                                       ORDER BY sub.subject_code");
-mysqli_stmt_bind_param($stmt_my_subs, "i", $user_id);
-mysqli_stmt_execute($stmt_my_subs);
-$my_subjects = mysqli_fetch_all(mysqli_stmt_get_result($stmt_my_subs), MYSQLI_ASSOC);
-mysqli_stmt_close($stmt_my_subs);
-$my_subject_ids = array_map(fn($r) => (int)$r['id'], $my_subjects);
-
-if (isset($_GET['subject_id'])) {
-    $selected_subject_id = (int)$_GET['subject_id'];
-    // Requested a subject this lecturer doesn't teach — bounce them out.
-    if (!in_array($selected_subject_id, $my_subject_ids, true)) {
-        header("Location: lecturer_dashboard.php");
-        exit();
-    }
-} else {
-    // No subject requested (e.g. sidebar link) — default to their first assigned subject.
-    $selected_subject_id = $my_subject_ids[0] ?? 0;
+// ── AUTHORIZATION: only this lecturer's classes (a subject they teach in
+// a level's active semester). Ids from the URL are never trusted directly.
+$my_subjects = lecturer_classes($conn, (int)$user_id);
+$sub_info = pick_class($my_subjects, $_GET);
+if ($sub_info === false) {
+    // Asked for a class this lecturer doesn't teach — bounce them out.
+    header("Location: lecturer_dashboard.php");
+    exit();
 }
-
-$no_subjects_assigned = ($selected_subject_id === 0);
-$sub_info = null;
+$selected_subject_id  = $sub_info ? $sub_info['subject_id'] : 0;
+$semester_id          = $sub_info ? $sub_info['semester_id'] : 0;
+$active_semester      = h($sub_info ? semester_label($sub_info) : 'No current class');
+$no_subjects_assigned = ($sub_info === null);
 $students_data = [];
 $student_count = 0;
 $stats = ['Excellent' => 0, 'Pass' => 0, 'At Risk' => 0, 'Fail' => 0];
@@ -54,10 +36,6 @@ $exc_pct = $risk_pct = $fail_pct = 0;
 $level_counts = ['Diploma' => 0, 'Degree' => 0, 'Masters' => 0, 'PhD' => 0];
 
 if (!$no_subjects_assigned) {
-    foreach ($my_subjects as $sub) {
-        if ((int)$sub['id'] === $selected_subject_id) $sub_info = $sub;
-    }
-
     // Only students enrolled in this subject for the active semester.
     $stmt_grid = mysqli_prepare($conn,
         "SELECT s.id as std_db_id, s.student_id, c.academic_level, u.full_name,
@@ -263,7 +241,7 @@ require '../includes/page_start.php';
                         <?php if ($no_subjects_assigned): ?>
                             No subjects assigned yet
                         <?php else: ?>
-                            <?php echo h($sub_info['subject_code']); ?> — <?php echo h($sub_info['subject_name']); ?> &nbsp;|&nbsp; <?php echo $student_count; ?> students
+                            <?php echo h($sub_info['subject_code']); ?> — <?php echo h($sub_info['subject_name']); ?> &nbsp;|&nbsp; <?php echo h(level_label($sub_info['level_group'])); ?> &nbsp;|&nbsp; <?php echo $student_count; ?> students
                             <br><span style="font-size:0.82rem;" title="Set by the administrator for this subject this semester"><i class="bi bi-sliders me-1"></i>Weights: <?php echo h(weights_label(assessment_weights($conn, $selected_subject_id, $semester_id))); ?></span>
                         <?php endif; ?>
                     </p>
@@ -271,18 +249,18 @@ require '../includes/page_start.php';
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <?php if (count($my_subjects) > 1): ?>
                         <form method="GET" class="m-0">
-                            <label for="subjectPicker" class="visually-hidden">Subject</label>
-                            <select name="subject_id" id="subjectPicker" class="form-select form-select-sm" onchange="this.form.submit()">
+                            <label for="subjectPicker" class="visually-hidden">Class</label>
+                            <select name="class" id="subjectPicker" class="form-select form-select-sm" onchange="this.form.submit()">
                                 <?php foreach ($my_subjects as $sub): ?>
-                                    <option value="<?php echo (int)$sub['id']; ?>" <?php echo (int)$sub['id'] === $selected_subject_id ? 'selected' : ''; ?>>
-                                        <?php echo h($sub['subject_code'] . ' — ' . $sub['subject_name']); ?>
+                                    <option value="<?php echo h(class_key($sub)); ?>" <?php echo class_key($sub) === class_key($sub_info) ? 'selected' : ''; ?>>
+                                        <?php echo h(class_label($sub) . ' — ' . $sub['subject_name'] . ' (' . $sub['students'] . ')'); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
                         </form>
                     <?php endif; ?>
                     <?php if (!$no_subjects_assigned): ?>
-                        <a href="export.php?subject_id=<?php echo (int)$selected_subject_id; ?>" class="btn btn-sm btn-outline-secondary" title="Marks, totals and statuses for this subject this semester">
+                        <a href="export.php?class=<?php echo h(class_key($sub_info)); ?>" class="btn btn-sm btn-outline-secondary" title="Marks, totals and statuses for this subject this semester">
                             <i class="bi bi-download me-1"></i>Results CSV
                         </a>
                     <?php endif; ?>
@@ -331,10 +309,8 @@ require '../includes/page_start.php';
                 </div>
             </div>
 
-            <?php if ($semester_id === 0): ?>
-            <div class="alert alert-warning">No semester is active. Marks can't be entered until an administrator activates one.</div>
-            <?php elseif ($student_count === 0): ?>
-            <div class="alert alert-info">No students are enrolled in this subject for the active semester yet. An administrator can enrol students from <strong>Enrolments</strong>.</div>
+            <?php if ($student_count === 0): ?>
+            <div class="alert alert-info">No <?php echo h(level_label($sub_info['level_group'])); ?> students are enrolled in this subject for <?php echo h($sub_info['semester_name']); ?> yet. An administrator can enrol students from <strong>Enrolments</strong>.</div>
             <?php endif; ?>
 
             <p class="text-muted small mb-2"><i class="bi bi-info-circle me-1"></i>Leave a mark blank if it hasn't been assessed yet. The total and status appear once all four marks are entered.</p>
@@ -343,34 +319,28 @@ require '../includes/page_start.php';
             <form method="POST" action="../actions/save_marks.php" class="table-container">
                 <?php echo csrf_field(); ?>
                 <input type="hidden" name="subject_id" value="<?php echo $selected_subject_id; ?>">
+                <input type="hidden" name="semester_id" value="<?php echo $semester_id; ?>">
 
                 <!-- Academic-level filter tabs — toggle to instantly filter the roster below, no reload -->
+                <?php // A class holds one level's students; only Postgraduate mixes two (Master's and PhD), so the filter shows only then. ?>
+                <?php if (count(array_filter($level_counts)) > 1): ?>
                 <div class="level-filter-bar mb-3" id="flashCards" role="tablist">
                     <button type="button" class="level-filter-btn active" data-filter="all" role="tab" aria-selected="true">
                         <i class="bi bi-mortarboard-fill"></i>All Students
                         <span class="filter-count"><?php echo $student_count; ?></span>
                     </button>
-                    <button type="button" class="level-filter-btn" data-filter="Diploma" role="tab" aria-selected="false">
-                        <i class="bi bi-mortarboard-fill"></i>Diploma
-                        <span class="filter-count"><?php echo $level_counts['Diploma']; ?></span>
+                    <?php foreach (['Diploma' => 'Diploma', 'Degree' => "Bachelor's Degree", 'Masters' => "Master's", 'PhD' => 'PhD'] as $lvl => $lvl_label): if (!$level_counts[$lvl]) continue; ?>
+                    <button type="button" class="level-filter-btn" data-filter="<?php echo $lvl; ?>" role="tab" aria-selected="false">
+                        <i class="bi bi-mortarboard-fill"></i><?php echo h($lvl_label); ?>
+                        <span class="filter-count"><?php echo $level_counts[$lvl]; ?></span>
                     </button>
-                    <button type="button" class="level-filter-btn" data-filter="Degree" role="tab" aria-selected="false">
-                        <i class="bi bi-mortarboard-fill"></i>Bachelor's Degree
-                        <span class="filter-count"><?php echo $level_counts['Degree']; ?></span>
-                    </button>
-                    <button type="button" class="level-filter-btn" data-filter="Masters" role="tab" aria-selected="false">
-                        <i class="bi bi-mortarboard-fill"></i>Master's
-                        <span class="filter-count"><?php echo $level_counts['Masters']; ?></span>
-                    </button>
-                    <button type="button" class="level-filter-btn" data-filter="PhD" role="tab" aria-selected="false">
-                        <i class="bi bi-mortarboard-fill"></i>PhD
-                        <span class="filter-count"><?php echo $level_counts['PhD']; ?></span>
-                    </button>
+                    <?php endforeach; ?>
                 </div>
+                <?php endif; ?>
 
                 <div class="table-toolbar">
                     <div style="color: #64748B; font-size: 0.9rem; font-weight: 500;">
-                        <i class="bi bi-journal-code me-2"></i><?php echo h($sub_info['subject_code']); ?> — <?php echo h($sub_info['subject_name']); ?>
+                        <i class="bi bi-journal-code me-2"></i><?php echo h($sub_info['subject_code']); ?> — <?php echo h($sub_info['subject_name']); ?> · <?php echo h(level_label($sub_info['level_group'])); ?>
                     </div>
                     <button type="submit" name="save_all" class="btn-save">
                         <i class="bi bi-save2 me-2"></i>Save All Marks
@@ -453,7 +423,7 @@ require '../includes/page_start.php';
                             </tr>
                             <?php endforeach; ?>
                             <tr id="noLevelMatch" style="display:none;">
-                                <td colspan="9" class="text-center" style="padding: 30px; color: #94A3B8;">
+                                <td colspan="9" class="text-center" style="padding: 30px; color: #64748B;">
                                     <i class="bi bi-inbox me-2"></i>No students in this category.
                                 </td>
                             </tr>

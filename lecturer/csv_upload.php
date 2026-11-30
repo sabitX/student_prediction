@@ -12,12 +12,10 @@ if (!isset($_SESSION['user_id']) or $_SESSION['role'] != 'lecturer') {
 
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
-$active_semester = h(get_active_semester_name($conn));
 
 require '../includes/marks.php';
 
 $user_id      = (int)$_SESSION['user_id'];
-$semester_id  = get_active_semester_id($conn);
 $success_rows = [];
 $unchanged    = 0;
 $error_rows   = [];   // plain text — escaped when displayed
@@ -30,19 +28,16 @@ const CSV_MAX_ROWS  = 5000;
 // escape. Passed explicitly: PHP 8.4 deprecates relying on the default.
 const CSV_ESCAPE = '';
 
-// Subjects this lecturer may upload marks for: assigned to them and not
-// archived. Keyed by upper-case subject code.
-$stmt_mine = mysqli_prepare($conn, "SELECT sub.id, sub.subject_code FROM lecturer_subjects ls
-                                    JOIN subjects sub ON sub.id = ls.subject_id
-                                    WHERE ls.user_id = ? AND sub.is_archived = 0
-                                      AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)");
-mysqli_stmt_bind_param($stmt_mine, "i", $user_id);
-mysqli_stmt_execute($stmt_mine);
-$my_subjects = [];
-foreach (mysqli_fetch_all(mysqli_stmt_get_result($stmt_mine), MYSQLI_ASSOC) as $row) {
-    $my_subjects[strtoupper($row['subject_code'])] = $row;
+// Classes this lecturer may upload marks for: a subject they teach in a
+// level's active semester, not archived. A row's class is its subject in
+// the active semester of the student's level, keyed "CODE|semester id".
+$my_classes  = lecturer_classes($conn, $user_id);
+$my_subjects = [];   // upper-case code => class (any level), for "not your subject"
+$class_by    = [];
+foreach ($my_classes as $c) {
+    $my_subjects[strtoupper($c['subject_code'])] ??= $c;
+    $class_by[strtoupper($c['subject_code']) . '|' . $c['semester_id']] = $c;
 }
-mysqli_stmt_close($stmt_mine);
 
 // ── DOWNLOAD TEMPLATE ─────────────────────────────────────────
 // Pre-filled with the real roster: one row per student enrolled in each
@@ -53,14 +48,15 @@ if (isset($_GET['download_template'])) {
     header('Content-Disposition: attachment; filename="marks_template.csv"');
     $out = fopen('php://output', 'w');
     fputcsv($out, CSV_COLUMNS, ',', '"', CSV_ESCAPE);
-    if ($semester_id && $my_subjects) {
-        $ids = implode(',', array_map(fn($r) => (int)$r['id'], $my_subjects)); // ints from the DB
+    if ($my_classes) {
+        // (subject, semester) pairs of this lecturer's classes; ints from the DB.
+        $pairs = implode(' OR ', array_map(fn($c) => "(e.subject_id = {$c['subject_id']} AND e.semester_id = {$c['semester_id']})", $my_classes));
         $roster = mysqli_query($conn, "SELECT s.student_id, sub.subject_code, p.assignment, p.midterm, p.final_exam, p.attendance
                                        FROM student_enrollments e
                                        JOIN students s ON s.id = e.student_id
                                        JOIN subjects sub ON sub.id = e.subject_id
                                        LEFT JOIN performance p ON p.enrollment_id = e.id
-                                       WHERE e.semester_id = $semester_id AND e.subject_id IN ($ids)
+                                       WHERE $pairs
                                        ORDER BY sub.subject_code, s.student_id");
         while ($r = mysqli_fetch_assoc($roster)) {
             fputcsv($out, [$r['student_id'], $r['subject_code'],
@@ -86,8 +82,8 @@ if (isset($_POST['upload'])) {
         $upload_error = "Only .csv files are allowed.";
     } elseif ($file['size'] > CSV_MAX_BYTES) {
         $upload_error = "The file is too large (max 2 MB). Split it into smaller files.";
-    } elseif ($semester_id === 0) {
-        $upload_error = "No semester is active, so marks can't be saved. Ask an administrator to activate a semester.";
+    } elseif (!$my_classes) {
+        $upload_error = "You have no classes in a current semester, so marks can't be saved. Ask an administrator to assign your subjects.";
     } else {
         $handle = fopen($file['tmp_name'], 'r');
         $header = fgetcsv($handle, null, ',', '"', CSV_ESCAPE);
@@ -109,7 +105,8 @@ if (isset($_POST['upload'])) {
         }
 
         if (!isset($upload_error)) {
-            $stmt_student = mysqli_prepare($conn, "SELECT id, student_id FROM students WHERE student_id = ?");
+            $stmt_student = mysqli_prepare($conn, "SELECT s.id, s.student_id, c.academic_level FROM students s
+                                                   JOIN courses c ON c.id = s.course_id WHERE s.student_id = ?");
             $ctx = ['user_id' => $user_id, 'user_name' => $_SESSION['full_name'], 'source' => 'CSV Upload'];
 
             // All valid rows are saved together; a database failure part-way
@@ -156,8 +153,6 @@ if (isset($_POST['upload'])) {
                         $error_rows[] = "$label: subject '$subject_code' is not one of your active subjects — skipped.";
                         continue;
                     }
-                    $subject = $my_subjects[$subject_code];
-
                     mysqli_stmt_bind_param($stmt_student, "s", $student_code);
                     mysqli_stmt_execute($stmt_student);
                     $student = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_student));
@@ -165,6 +160,19 @@ if (isset($_POST['upload'])) {
                         $error_rows[] = "$label: student ID not found in the system — skipped.";
                         continue;
                     }
+                    // The student's level decides the semester (their intake).
+                    $level    = level_group_for($student['academic_level']);
+                    $semester = active_semester_for_level($conn, $level);
+                    if (!$semester) {
+                        $error_rows[] = "$label: " . level_label($level) . " has no active semester — skipped.";
+                        continue;
+                    }
+                    $semester_id = $semester['id'];
+                    if (!isset($class_by["$subject_code|$semester_id"])) {
+                        $error_rows[] = "$label: you don't teach $subject_code to " . level_label($level) . " students this semester — skipped.";
+                        continue;
+                    }
+                    $subject = ['id' => $class_by["$subject_code|$semester_id"]['subject_id'], 'subject_code' => $subject_code];
                     if (!is_enrolled($conn, (int)$student['id'], (int)$subject['id'], $semester_id)) {
                         $error_rows[] = "$label: student is not enrolled in $subject_code this semester — skipped.";
                         continue;
@@ -281,15 +289,15 @@ require '../includes/page_start.php';
         </div>
         <div class="row g-4 text-center mb-4">
             <div class="col-md-3">
-                <div style="font-size:1.8rem; font-weight:800; color:#CBD5E1; line-height:1; margin-bottom:8px;">01</div>
+                <div style="font-size:1.8rem; font-weight:800; color:#64748B; line-height:1; margin-bottom:8px;">01</div>
                 <p class="mb-0" style="font-size:0.85rem; color:#475569; font-weight:500;">Download the template — it lists your enrolled students</p>
             </div>
             <div class="col-md-3">
-                <div style="font-size:1.8rem; font-weight:800; color:#CBD5E1; line-height:1; margin-bottom:8px;">02</div>
+                <div style="font-size:1.8rem; font-weight:800; color:#64748B; line-height:1; margin-bottom:8px;">02</div>
                 <p class="mb-0" style="font-size:0.85rem; color:#475569; font-weight:500;">Fill in the marks (a blank cell keeps the saved mark)</p>
             </div>
             <div class="col-md-3">
-                <div style="font-size:1.8rem; font-weight:800; color:#CBD5E1; line-height:1; margin-bottom:8px;">03</div>
+                <div style="font-size:1.8rem; font-weight:800; color:#64748B; line-height:1; margin-bottom:8px;">03</div>
                 <p class="mb-0" style="font-size:0.85rem; color:#475569; font-weight:500;">Export file exactly as .csv format</p>
             </div>
             <div class="col-md-3">
@@ -402,7 +410,7 @@ require '../includes/page_start.php';
         <?php if (!empty($success_rows)): ?>
         <div class="dashboard-card p-0 overflow-hidden mb-4">
             <div class="p-4 border-bottom">
-                <div class="card-header-title mb-0" style="color:#059669;">
+                <div class="card-header-title mb-0" style="color:#047857;">
                     <i class="bi bi-check-circle-fill"></i>Successfully Committed Records (<?php echo count($success_rows); ?>)
                 </div>
             </div>

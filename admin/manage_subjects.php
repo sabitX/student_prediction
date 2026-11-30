@@ -15,20 +15,19 @@ if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 $error   = "";
 require_once '../includes/flash.php';
 $flash   = flash_take();
 $success = $flash['success'] ?? "";
 
-// Assigns (or, with 0, removes) the one lecturer for a subject in the
-// active semester — a lecturer teaches a subject in a given semester
-// (lecturer_subjects.semester_id, migration 010).
-// Returns an error message, or '' on success.
+// Assigns (or, with 0, removes) the lecturer for a subject in every
+// level's active semester — a lecturer teaches a subject in a given
+// semester (lecturer_subjects.semester_id), and each level has its own
+// current intake (migration 019). Returns an error message, or ''.
 function set_subject_lecturer($conn, $subject_id, $lecturer_id) {
-    $semester_id = get_active_semester_id($conn);
-    if ($semester_id === 0) {
+    $active = active_semesters($conn);
+    if (!$active) {
         return $lecturer_id > 0 ? "Set an active semester (Semesters) before assigning lecturers." : '';
     }
     if ($lecturer_id > 0) {
@@ -41,39 +40,50 @@ function set_subject_lecturer($conn, $subject_id, $lecturer_id) {
             return "Invalid lecturer selected.";
         }
     }
-    $stmt = mysqli_prepare($conn, "SELECT ls.user_id, sub.subject_code, sub.subject_name FROM subjects sub
-                                   LEFT JOIN lecturer_subjects ls ON ls.subject_id = sub.id AND ls.semester_id = ?
-                                   WHERE sub.id = ?");
-    mysqli_stmt_bind_param($stmt, "ii", $semester_id, $subject_id);
+    $stmt = mysqli_prepare($conn, "SELECT subject_code, subject_name FROM subjects WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $subject_id);
     mysqli_stmt_execute($stmt);
-    $before = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    $subject = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
     mysqli_stmt_close($stmt);
-    $previous_id = (int)($before['user_id'] ?? 0);
 
-    $stmt = mysqli_prepare($conn, "DELETE FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ?");
-    mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
-    if ($lecturer_id > 0) {
-        $stmt = mysqli_prepare($conn, "INSERT INTO lecturer_subjects (user_id, subject_id, semester_id) VALUES (?, ?, ?)");
-        mysqli_stmt_bind_param($stmt, "iii", $lecturer_id, $subject_id, $semester_id);
+    $gained = [];   // level labels where $lecturer_id is new
+    $lost   = [];   // previous lecturer id => level labels they lost
+    foreach ($active as $sem) {
+        $semester_id = $sem['id'];
+        $stmt = mysqli_prepare($conn, "SELECT user_id FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
+        mysqli_stmt_execute($stmt);
+        $previous_id = (int)(mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['user_id'] ?? 0);
+        mysqli_stmt_close($stmt);
+
+        $stmt = mysqli_prepare($conn, "DELETE FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ?");
+        mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+        if ($lecturer_id > 0) {
+            $stmt = mysqli_prepare($conn, "INSERT INTO lecturer_subjects (user_id, subject_id, semester_id) VALUES (?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, "iii", $lecturer_id, $subject_id, $semester_id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+        }
+        if ($previous_id !== $lecturer_id) {
+            if ($lecturer_id > 0) $gained[] = semester_label($sem);
+            if ($previous_id > 0) $lost[$previous_id][] = semester_label($sem);
+        }
     }
 
-    // Tell the lecturer(s) concerned, only when the lecturer really changed.
-    if ($before && $previous_id !== $lecturer_id) {
-        $subject_label = "{$before['subject_code']} {$before['subject_name']}";
-        $semester_name = get_active_semester_name($conn);
-        if ($lecturer_id > 0) {
-            notify($conn, $lecturer_id, 'teaching', "New subject: {$before['subject_code']}",
-                "You've been assigned to teach $subject_label in $semester_name. Its enrolled students are under Enter Marks.",
-                'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "teach:$subject_id:$semester_id");
+    // Tell the lecturer(s) concerned, once each, only when it really changed.
+    if ($subject) {
+        $subject_label = "{$subject['subject_code']} {$subject['subject_name']}";
+        if ($gained) {
+            notify($conn, $lecturer_id, 'teaching', "New subject: {$subject['subject_code']}",
+                "You've been assigned to teach $subject_label (" . implode('; ', $gained) . "). Its enrolled students are under Enter Marks.",
+                'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "teach:$subject_id");
         }
-        if ($previous_id > 0) {
-            notify($conn, $previous_id, 'teaching', "Subject reassigned: {$before['subject_code']}",
-                "You're no longer the lecturer for $subject_label in $semester_name. Marks you entered are kept.",
-                'lecturer/lecturer_dashboard.php', "teach:$subject_id:$semester_id");
+        foreach ($lost as $previous_id => $labels) {
+            notify($conn, $previous_id, 'teaching', "Subject reassigned: {$subject['subject_code']}",
+                "You're no longer the lecturer for $subject_label (" . implode('; ', $labels) . "). Marks you entered are kept.",
+                'lecturer/lecturer_dashboard.php', "teach:$subject_id");
         }
     }
     return '';
@@ -214,7 +224,8 @@ if (isset($_GET['restored'])) $success = "Subject restored.";
 // ── SECURE SELECT: active subjects, then archived ones ─────────────────
 $subjects_query = "SELECT s.*, u.id as lecturer_id, u.full_name as lecturer_name
                    FROM subjects s
-                   LEFT JOIN lecturer_subjects ls ON ls.subject_id = s.id AND ls.semester_id = (SELECT id FROM semesters WHERE is_active = 1)
+                   LEFT JOIN (SELECT subject_id, MIN(user_id) AS user_id FROM lecturer_subjects
+                              WHERE semester_id IN (" . active_semester_id_list($conn) . ") GROUP BY subject_id) ls ON ls.subject_id = s.id
                    LEFT JOIN users u ON u.id = ls.user_id
                    WHERE s.is_archived = 0
                    ORDER BY s.subject_code";
@@ -327,7 +338,7 @@ require '../includes/page_start.php';
                         <small class="text-muted mt-1 d-block" style="font-size:0.75rem;">Used to weight this subject in GPA and CGPA.</small>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label">Lecturer this semester</label>
+                        <label class="form-label">Lecturer (all current intakes)</label>
                         <select name="lecturer_id" class="form-select">
                             <option value="0">-- No lecturer assigned yet --</option>
                             <?php foreach ($lec_list as $lec): ?>
@@ -368,7 +379,7 @@ require '../includes/page_start.php';
                             <th>Code</th>
                             <th>Subject Name</th>
                             <th class="text-center">Credits</th>
-                            <th>Lecturer (this semester)</th>
+                            <th>Lecturer (current intakes)</th>
                             <th class="text-center pe-4">Action</th>
                         </tr>
                     </thead>

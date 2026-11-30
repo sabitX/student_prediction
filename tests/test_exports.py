@@ -8,7 +8,8 @@ def parse(r):
     text = r.content.decode('utf-8')
     return text, list(csv.reader(io.StringIO(text.lstrip('\ufeff'))))
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active=1"))
+ACTIVE = active_semesters()
+SEM = ACTIVE["Diploma"]   # the intake with the test data (migration 019: one per level)
 LEC, SUB = sql(f"SELECT ls.user_id, ls.subject_id FROM lecturer_subjects ls JOIN student_enrollments e ON e.subject_id=ls.subject_id AND e.semester_id=ls.semester_id WHERE ls.semester_id={SEM} GROUP BY 1,2 ORDER BY COUNT(*) DESC LIMIT 1").split('\t')
 OTHER_SUB = sql(f"SELECT id FROM subjects WHERE id NOT IN (SELECT subject_id FROM lecturer_subjects WHERE user_id={LEC} AND semester_id={SEM}) LIMIT 1")
 audit_max = int(sql("SELECT COALESCE(MAX(id),0) FROM audit_logs"))
@@ -18,7 +19,7 @@ lec, adm = fake_session(LEC, 'lecturer'), fake_session(1, 'admin')
 stu = fake_session(sql("SELECT user_id FROM students LIMIT 1"), 'student')
 try:
     r = lec.get(f'{B}/lecturer/enter_marks.php?subject_id={SUB}')
-    check('mark entry page links to Results CSV', f'export.php?subject_id={SUB}' in r.text)
+    check('mark entry page links to Results CSV', f'export.php?class={SUB}-' in r.text)
     r = lec.get(f'{B}/lecturer/export.php?subject_id={SUB}')
     text, rows = parse(r)
     check('lecturer CSV downloads', r.status_code == 200 and 'text/csv' in r.headers['Content-Type'] and 'attachment' in r.headers['Content-Disposition'])
@@ -36,7 +37,8 @@ try:
 
     r = adm.get(f'{B}/admin/export.php?type=results')
     text, rows = parse(r)
-    check('admin results CSV: every enrolment this semester', len(rows) - 1 == int(sql(f"SELECT COUNT(*) FROM student_enrollments WHERE semester_id={SEM}")))
+    ids = ','.join(map(str, ACTIVE.values()))
+    check("admin results CSV: every enrolment in every level's current intake", len(rows) - 1 == int(sql(f"SELECT COUNT(*) FROM student_enrollments WHERE semester_id IN ({ids})")))
     past = sql(f"SELECT id FROM semesters WHERE id<>{SEM} AND id IN (SELECT semester_id FROM student_enrollments) LIMIT 1")
     if past:
         text, rows = parse(adm.get(f'{B}/admin/export.php?type=results&semester_id={past}'))

@@ -11,7 +11,6 @@ $user_id = $_SESSION['user_id'];
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 // ── SECURE QUERY: Fetch Student Profile ───────────────────────────────
 $stmt_student = mysqli_prepare($conn, "SELECT s.*, c.course_name AS course, c.academic_level, u.full_name, u.email
@@ -33,7 +32,10 @@ $student_db_id = $student['id'];
 // ── SECURE QUERY: This semester's subjects and results ────────────────
 // Every subject the student is enrolled in for the active semester, with
 // whatever marks exist so far (a subject with no marks yet shows Pending).
-$semester_id = get_active_semester_id($conn);
+// The current semester of this student's level (each level has its own intake).
+$my_semester     = student_active_semester($conn, $student_db_id);
+$semester_id     = $my_semester ? $my_semester['id'] : 0;
+$active_semester = h($my_semester ? $my_semester['semester_name'] : 'No current intake');
 $stmt_perf = mysqli_prepare($conn, "SELECT sub.id AS subject_id, sub.subject_name, sub.subject_code,
                                      p.assignment, p.midterm, p.final_exam, p.attendance,
                                      pr.result_status, pr.total_score, " . WEIGHTS_COLS . "

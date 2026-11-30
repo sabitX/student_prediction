@@ -16,7 +16,6 @@ if ($_SESSION['role'] != 'admin') {
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 $error   = "";
 require_once '../includes/flash.php';
@@ -240,7 +239,8 @@ redirect_after_success($success, $error, ['issued' => $issued]);
 // Searchable and paged (includes/pagination.php). Subqueries rather than
 // two LEFT JOINs so counts/averages aren't multiplied by each other.
 require '../includes/pagination.php';
-$semester_id = get_active_semester_id($conn);
+// A student's subjects this term are in their own level's current intake.
+$active_ids = active_semester_id_list($conn);   // ints, for IN (...)
 $list   = list_params();
 $filter = "FROM students s JOIN users u ON s.user_id = u.id JOIN courses c ON c.id = s.course_id";
 $types  = '';
@@ -259,12 +259,12 @@ mysqli_stmt_close($stmt);
 $list = list_clamp($list, $students_total);
 
 $stmt = mysqli_prepare($conn, "SELECT s.*, c.course_name AS course, c.academic_level, u.full_name, u.email,
-                                      (SELECT COUNT(*) FROM student_enrollments e WHERE e.student_id = s.id AND e.semester_id = ?) AS subjects_entered,
-                                      (SELECT AVG(pr.total_score) FROM predictions pr WHERE pr.student_id = s.id AND pr.semester_id = ?) AS avg_score
+                                      (SELECT COUNT(*) FROM student_enrollments e WHERE e.student_id = s.id AND e.semester_id IN ($active_ids)) AS subjects_entered,
+                                      (SELECT AVG(pr.total_score) FROM predictions pr WHERE pr.student_id = s.id AND pr.semester_id IN ($active_ids)) AS avg_score
                                $filter
                                ORDER BY u.full_name
                                LIMIT ? OFFSET ?");
-mysqli_stmt_bind_param($stmt, "ii{$types}ii", $semester_id, $semester_id, ...[...$params, $list['limit'], $list['offset']]);
+mysqli_stmt_bind_param($stmt, "{$types}ii", ...[...$params, $list['limit'], $list['offset']]);
 mysqli_stmt_execute($stmt);
 $students = mysqli_stmt_get_result($stmt);
 mysqli_stmt_close($stmt);

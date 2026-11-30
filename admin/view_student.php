@@ -14,7 +14,6 @@ if ($_SESSION['role'] != 'admin') {
 $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
-$active_semester = h(get_active_semester_name($conn));
 
 $id = (int)($_GET['id'] ?? 0);
 

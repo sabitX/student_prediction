@@ -5,7 +5,8 @@ from helpers import *
 
 B = BASE
 
-SEM = int(sql("SELECT id FROM semesters WHERE is_active=1"))
+ACTIVE = active_semesters()
+SEM = ACTIVE["Diploma"]   # the intake with the test data (migration 019: one per level)
 # A lecturer's student with all four marks saved this semester.
 LEC, SUB, STU, CODE, SCODE, ENR = sql(
     f"SELECT ls.user_id, ls.subject_id, s.id, s.student_id, sub.subject_code, e.id FROM lecturer_subjects ls "
