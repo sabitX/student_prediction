@@ -7,6 +7,7 @@ require '../includes/passwords.php';
 require '../includes/audit.php';
 require '../includes/pagination.php';
 require '../includes/support.php';
+require '../includes/notifications.php';
 
 // ── Support requests from students and lecturers ────────────────────────
 // Requests come from Contact Admin (auth/contact_admin.php when someone
@@ -68,6 +69,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_id'])) {
             mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
             audit_log($conn, 'Support request updated', "{$req['reference_no']}: {$req['status']} → $status" . ($note ? " | Note: $note" : ''));
+            // Picked up: the other admins' "new request" alerts are done with.
+            if ($status !== 'Open') {
+                notify_mark_group_read($conn, "support:{$req['reference_no']}");
+            }
+            if ($req['user_id'] && ($status !== $req['status'] || $note !== $req['admin_note'])) {
+                notify($conn, $req['user_id'], 'support', "Support request {$req['reference_no']}: $status",
+                    $note ? "The administrator wrote: $note" : "The administrator changed its status to $status.",
+                    $req['role'] . '/contact_admin.php', "support-user:{$req['reference_no']}");
+            }
             $success = "{$req['reference_no']} is now $status.";
         }
     } elseif (isset($_POST['issue_password'])) {
@@ -102,6 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_id'])) {
                 }
                 audit_log($conn, 'Password reset by admin', "Support request {$req['reference_no']} from {$account['full_name']} ({$account['email']})"
                     . " | Identity verified: " . SUPPORT_VERIFY_METHODS[$method]);
+                notify_mark_group_read($conn, "support:{$req['reference_no']}");
                 mysqli_commit($conn);
                 $issued  = ['name' => $account['full_name'], 'email' => $account['email'], 'password' => $temp];
                 $success = "Temporary password issued and {$req['reference_no']} resolved. The user must change it at their next sign-in.";

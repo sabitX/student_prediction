@@ -5,6 +5,7 @@ require '../includes/csrf.php';
 require '../includes/semester.php';
 require '../includes/academic_level.php';
 require '../includes/audit.php';
+require '../includes/notifications.php';
 
 $error   = "";
 require_once '../includes/flash.php';
@@ -50,6 +51,7 @@ if (isset($_POST['save_enrolments'])) {
         $to_add    = array_diff($wanted, $current);
         $to_remove = array_diff(array_intersect($current, $shown), $wanted);
         $kept      = 0;
+        $removed_ids = [];
 
         mysqli_begin_transaction($conn);
         // INSERT ... SELECT only enrols ids that really are students.
@@ -72,6 +74,7 @@ if (isset($_POST['save_enrolments'])) {
             }
             mysqli_stmt_bind_param($stmt_del, "iii", $sid, $subject_id, $semester_id);
             mysqli_stmt_execute($stmt_del);
+            $removed_ids[] = $sid;
         }
         mysqli_stmt_close($stmt_has);
         mysqli_stmt_close($stmt_del);
@@ -80,6 +83,34 @@ if (isset($_POST['save_enrolments'])) {
             $code = '';
             foreach ($subjects as $s) { if ((int)$s['id'] === $subject_id) $code = $s['subject_code']; }
             audit_log($conn, 'Enrolments changed', "Subject: $code | " . count($to_add) . " enrolled, $removed removed");
+
+            $subject_name = '';
+            foreach ($subjects as $s) { if ((int)$s['id'] === $subject_id) $subject_name = $s['subject_name']; }
+            $semester_name = get_active_semester_name($conn);
+            foreach ($to_add as $sid) {
+                notify_student($conn, $sid, 'enrolment', "Enrolled in $code",
+                    "You've been enrolled in $code $subject_name for $semester_name. Your marks will appear on your dashboard as they're entered.",
+                    'student/student_dashboard.php', "enrol:$sid:$subject_id:$semester_id");
+            }
+            foreach ($removed_ids as $sid) {
+                notify_student($conn, $sid, 'enrolment', "Removed from $code",
+                    "You're no longer enrolled in $code $subject_name for $semester_name. Contact the admin office if this is a mistake.",
+                    'student/student_dashboard.php', "enrol:$sid:$subject_id:$semester_id");
+            }
+            $stmt_lec = mysqli_prepare($conn, "SELECT user_id FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ? AND user_id IS NOT NULL");
+            mysqli_stmt_bind_param($stmt_lec, "ii", $subject_id, $semester_id);
+            mysqli_stmt_execute($stmt_lec);
+            $lecturer = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_lec));
+            mysqli_stmt_close($stmt_lec);
+            if ($lecturer) {
+                $parts = array_filter([
+                    $to_add  ? count($to_add) . " student" . (count($to_add) === 1 ? '' : 's') . " enrolled" : '',
+                    $removed ? "$removed removed" : '',
+                ]);
+                notify($conn, $lecturer['user_id'], 'enrolment', "Class list changed: $code",
+                    ucfirst(implode(', ', $parts)) . " in $code $subject_name ($semester_name).",
+                    'lecturer/enter_marks.php?subject_id=' . $subject_id);
+            }
         }
         mysqli_commit($conn);
 

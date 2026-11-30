@@ -225,6 +225,14 @@ function ew_send_notice($conn, array $ew, $lecturer_id, $lecturer_name, $semeste
     mysqli_stmt_bind_param($stmt, "isi", $ew['enrollment_id'], $level, $lecturer_id);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
+
+    require_once __DIR__ . '/notifications.php';
+    notify_student($conn, (int)$ew['student_id'], 'warning',
+        ($level === 'critical' ? 'Urgent early warning: ' : 'Early warning: ') . $ew['subject_code'],
+        "$lecturer_name says your marks so far point to a risk of not passing. Projected total: " . ew_pct($a['projected']) . "."
+        . ($a['min_final'] !== null && $a['min_final'] <= 100 ? " You need " . ew_pct($a['min_final']) . " in the final exam to pass." : '')
+        . " Talk to your lecturer or book a mentor.",
+        'student/mentorship.php', 'ew:' . (int)$ew['enrollment_id']);
     return true;
 }
 

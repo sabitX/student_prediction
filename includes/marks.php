@@ -16,6 +16,7 @@
 //    actually changed.
 
 require_once __DIR__ . '/grading.php';
+require_once __DIR__ . '/notifications.php';
 
 const MARK_FIELDS = [
     'assignment' => 'Assignment',
@@ -154,6 +155,18 @@ function save_student_marks($conn, $student_db_id, $subject_id, $semester_id, ar
     mysqli_stmt_bind_param($stmt, "isss", $ctx['user_id'], $ctx['user_name'], $ctx['source'], $details);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
+
+    // Tell the student. The body lists the marks as they now stand, so when
+    // a later edit replaces this unread notification nothing is lost.
+    $now = [];
+    foreach (MARK_FIELDS as $key => $label) {
+        $now[] = "$label " . format_mark($marks[$key]);
+    }
+    notify_student($conn, $student_db_id, 'marks', "Marks updated in {$ctx['subject_code']}",
+        implode(' · ', $now) . '. '
+        . ($result ? "Result: {$result['result_status']} (" . number_format((float)$result['total_score'], 2) . "%)."
+                   : "Your result shows once all four marks are in."),
+        'student/student_dashboard.php', "marks:$student_db_id:$subject_id:$semester_id");
 
     return 'saved';
 }

@@ -14,6 +14,8 @@ define('SESSION_CLASH_MINUTES', 60);   // a mentor can't have two sessions this 
 define('SESSION_MAX_DAYS_AHEAD', 180);
 define('SESSION_NOTES_MAX', 500);
 
+require_once __DIR__ . '/notifications.php';
+
 // Every mentor available for a subject, excluding the requesting user.
 function find_mentors($conn, $subject_id, $exclude_user_id) {
     $stmt = mysqli_prepare($conn,
@@ -80,7 +82,11 @@ function mentor_has_clash($conn, $mentor_id, DateTime $when, $ignore_session_id 
 // Only affects sessions where $mentor_id is the mentor, and only from a
 // sensible current status. Returns [ok, message].
 function mentor_session_action($conn, $mentor_id, $session_id, string $action, string $new_date_raw = '') {
-    $stmt = mysqli_prepare($conn, "SELECT status, session_date FROM mentorship_sessions WHERE session_id = ? AND mentor_id = ?");
+    $stmt = mysqli_prepare($conn, "SELECT ms.status, ms.session_date, ms.mentor_name, s.user_id AS mentee_user_id, sub.subject_code
+                                   FROM mentorship_sessions ms
+                                   JOIN students s ON s.id = ms.mentee_id
+                                   JOIN subjects sub ON sub.id = ms.subject_id
+                                   WHERE ms.session_id = ? AND ms.mentor_id = ?");
     mysqli_stmt_bind_param($stmt, "ii", $session_id, $mentor_id);
     mysqli_stmt_execute($stmt);
     $sess = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
@@ -121,6 +127,11 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
         mysqli_stmt_bind_param($stmt, "sii", $at, $session_id, $mentor_id);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+        notify($conn, $sess['mentee_user_id'], 'mentoring',
+            ($action === 'approve' ? "Mentoring session approved" : "Mentoring session moved") . " ({$sess['subject_code']})",
+            "{$sess['mentor_name']} " . ($action === 'approve' ? 'approved your session for ' : 'rescheduled your session to ')
+            . $when->format('D j M Y, g:i A') . ".",
+            'student/mentorship.php', "ms:$session_id");
         return [true, $action === 'approve' ? "Session approved." : "Session rescheduled to " . $when->format('d M Y, h:i A') . " and approved."];
     }
 
@@ -129,6 +140,13 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
     mysqli_stmt_bind_param($stmt, "sii", $new_status, $session_id, $mentor_id);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
+    $when_text = date('D j M Y, g:i A', strtotime($sess['session_date']));
+    notify($conn, $sess['mentee_user_id'], 'mentoring',
+        "Mentoring session " . strtolower($new_status) . " ({$sess['subject_code']})",
+        $new_status === 'Declined'
+            ? "{$sess['mentor_name']} can't take your session on $when_text. You can book another mentor for {$sess['subject_code']}."
+            : "{$sess['mentor_name']} marked your session on $when_text as completed.",
+        'student/mentorship.php', "ms:$session_id");
     return [true, "Session " . strtolower($new_status) . "."];
 }
 ?>

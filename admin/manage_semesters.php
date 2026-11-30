@@ -4,6 +4,7 @@ require '../config/config.php';
 require '../includes/audit.php';
 require '../includes/csrf.php';
 require '../includes/semester.php';
+require '../includes/notifications.php';
 
 $error   = "";
 require_once '../includes/flash.php';
@@ -97,6 +98,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             audit_log($conn, 'Active semester changed', "Semester: $sem_name" . ($copied ? " | Lecturer assignments carried over: $copied" : '')
                 . ($weights_copied ? " | Assessment weights carried over: $weights_copied" : ''));
+            if ($prev_id !== $id) {
+                $me = (int)$_SESSION['user_id'];
+                notify_role($conn, 'student', 'system', "$sem_name has started",
+                    "Your dashboard now shows your subjects and marks for $sem_name. Earlier semesters stay on your transcript.",
+                    'student/student_dashboard.php', 'semester');
+                notify_role($conn, 'lecturer', 'system', "$sem_name has started",
+                    "Marks, enrolments and early warnings now use $sem_name. Your subjects for it are under Enter Marks.",
+                    'lecturer/lecturer_dashboard.php', 'semester');
+                notify_role($conn, 'admin', 'system', "$sem_name is now the active semester",
+                    "{$_SESSION['full_name']} made $sem_name the active semester." . ($copied ? " $copied lecturer assignment(s) carried over." : ''),
+                    'admin/manage_semesters.php', 'semester', $me);
+            }
             mysqli_commit($conn);
             $success = "Active semester changed. Marks, enrolments and dashboards now use it; earlier semesters stay on students' transcripts."
                      . ($copied ? " $copied lecturer assignment" . ($copied == 1 ? '' : 's') . " carried over from the previous semester — change them under Subjects." : '');

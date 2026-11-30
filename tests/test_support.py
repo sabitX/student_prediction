@@ -100,9 +100,9 @@ try:
     s_adm = fake_session(ADM, 'admin', 'Admin')
 
     r = s_stu.get(f'{B}/student/student_dashboard.php')
-    check('student sidebar has Contact Admin', 'href="contact_admin.php"' in r.text and 'Contact Admin' in r.text)
+    check('student sidebar has Contact Admin', 'href="../student/contact_admin.php"' in r.text and 'Contact Admin' in r.text)
     r = s_lec.get(f'{B}/lecturer/lecturer_dashboard.php')
-    check('lecturer sidebar has Contact Admin', 'href="contact_admin.php"' in r.text)
+    check('lecturer sidebar has Contact Admin', 'href="../lecturer/contact_admin.php"' in r.text)
     r = s_stu.get(f'{B}/auth/contact_admin.php', allow_redirects=False)
     check('signed-in user sent to own Contact Admin', r.status_code == 302 and r.headers['Location'] == '../student/contact_admin.php')
 
@@ -142,7 +142,7 @@ try:
     # ── Admin ──────────────────────────────────────────────────────────
     r = s_adm.get(f'{B}/admin/admin_dashboard.php')
     check('admin dashboard has Support Requests section', 'Support Requests' in r.text and ref1 in r.text)
-    check('sidebar badge for open requests', re.search(r'href="support_requests.php".*?badge[^>]*>(\d+)<', r.text, re.S) is not None)
+    check('sidebar badge for open requests', re.search(r'href="../admin/support_requests.php".*?badge[^>]*>(\d+)<', r.text, re.S) is not None)
     r = s_adm.get(f'{B}/admin/password_requests.php', allow_redirects=False)
     check('old Password Requests redirects', r.status_code == 301 and 'support_requests.php' in r.headers['Location'])
     r = s_adm.get(f'{B}/admin/support_requests.php')

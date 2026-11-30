@@ -20,13 +20,16 @@ if (session_status() === PHP_SESSION_NONE) {
 
 // Signed-in users are logged out after SESSION_IDLE_MINUTES of inactivity.
 // The flag lets login.php explain why the user was sent back to it.
+// A request the page makes by itself (the notification bell checking for
+// new ones) defines SESSION_PASSIVE first: it is still timed out, but it
+// doesn't count as activity, or an open tab would never time out.
 if (isset($_SESSION['user_id'])) {
     $idle = time() - ($_SESSION['last_activity'] ?? time());
     if ($idle > SESSION_IDLE_MINUTES * 60) {
         $_SESSION = [];
         session_regenerate_id(true);
         $_SESSION['timed_out'] = true;
-    } else {
+    } elseif (!defined('SESSION_PASSIVE')) {
         $_SESSION['last_activity'] = time();
     }
 }

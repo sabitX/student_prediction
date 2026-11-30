@@ -42,6 +42,10 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
         mysqli_stmt_execute($stmt);
         if ($who && mysqli_stmt_affected_rows($stmt) > 0) {
             audit_log($conn, 'Peer mentor assigned', "Student: $who_label");
+            require_once '../includes/notifications.php';
+            notify($conn, $who['user_id'], 'mentoring', "You're now a peer mentor",
+                "The admin office made you a peer mentor. Students can book you for subjects where you achieved Excellent; their requests appear on your Mentorship page.",
+                'student/mentorship.php', 'peer-mentor');
         }
         $success = "Mentor status assigned successfully.";
         mysqli_stmt_close($stmt);
@@ -58,6 +62,10 @@ if (isset($_POST['action']) && isset($_POST['student_id']) && csrf_verify()) {
         $declined = ($who && $changed) ? decline_open_mentor_sessions($conn, (int)$who['user_id']) : 0;
         if ($who && $changed) {
             audit_log($conn, 'Peer mentor revoked', "Student: $who_label" . ($declined ? " | $declined open session(s) declined" : ''));
+            require_once '../includes/notifications.php';
+            notify($conn, $who['user_id'], 'mentoring', "Peer mentor role ended",
+                "You're no longer a peer mentor." . ($declined ? " Your $declined open session request(s) were declined, and the students were told." : ''),
+                'student/mentorship.php', 'peer-mentor');
         }
         mysqli_commit($conn);
         $success = "Mentor status revoked successfully." . ($declined ? " $declined open session request(s) were declined." : '');
@@ -350,7 +358,7 @@ require '../includes/page_start.php';
                 <div class="mb-3">
                     <label class="form-label">Temporary Password</label>
                     <input type="password" name="password" class="form-control" placeholder="Temporary password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" autocomplete="new-password">
-                    <div class="form-text" style="font-size:0.72rem;"><?php echo h(PASSWORD_RULE_TEXT); ?> They change it at first login.</div>
+                    <div class="form-text" style="font-size:0.8rem;"><?php echo h(PASSWORD_RULE_TEXT); ?> They change it at first login.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Student ID</label>
@@ -445,7 +453,7 @@ require '../includes/page_start.php';
                     </td>
                     <td class="text-center">
                         <?php if ($row['is_mentor']): ?>
-                            <span class="badge" style="background:#ECFDF5; color:#059669; border:1px solid #A7F3D0;">
+                            <span class="badge" style="background:#ECFDF5; color:#047857; border:1px solid #A7F3D0;">
                                 <i class="bi bi-star-fill me-1"></i>Mentor
                             </span>
                         <?php else: ?>

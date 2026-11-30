@@ -7,6 +7,7 @@ require '../includes/passwords.php';
 require '../includes/mailer.php';
 require '../includes/audit.php';
 require '../includes/academic_level.php';
+require '../includes/notifications.php';
 
 $error   = "";
 require_once '../includes/flash.php';
@@ -112,6 +113,12 @@ if (isset($_POST['request_id'])) {
                         throw new RuntimeException('request already resolved');
                     }
 
+                    notify_mark_group_read($conn, "acct_req:$request_id");
+                    notify($conn, $new_user_id, 'account', 'Welcome to SPTS',
+                        $is_student
+                            ? "Your student account is ready. Your dashboard shows your subjects, marks and early warnings as your lecturers enter them."
+                            : "Your lecturer account is ready. Once the admin office assigns your subjects they'll appear on your dashboard.",
+                        $role . '/' . $role . '_dashboard.php');
                     audit_log($conn, 'Account request approved', ucfirst($role) . " account created for {$req['full_name']} ({$req['email']}"
                         . ($is_student ? ", {$req['student_id']}" : '') . ")");
                     mysqli_commit($conn);
@@ -159,6 +166,7 @@ if (isset($_POST['request_id'])) {
             if (!$rejected) {
                 $error = "That request was just handled by another administrator.";
             } else {
+                notify_mark_group_read($conn, "acct_req:$request_id");
                 audit_log($conn, 'Account request rejected', "Request from {$req['full_name']} ({$req['email']})" . ($reason ? " | Reason: $reason" : ''));
 
                 send_mail($req['personal_email'], $req['full_name'], 'Your SPTS account request',

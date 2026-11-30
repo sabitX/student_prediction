@@ -136,6 +136,18 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
   Anyone else is redirected to their own dashboard.
 - A student account with no student profile sees a "profile incomplete" message instead of broken pages.
 
+### 4.7 Notifications — [includes/notifications.php](includes/notifications.php), [notifications/](notifications/index.php)
+- A **bell next to the dark-mode button** on every signed-in page shows the unread count. Its panel lists the newest 20, filtered by All or Unread.
+- Clicking a notification marks it read and opens the page it is about. Each one can be marked read or unread, or removed. **Mark all as read** clears the count.
+- **See all notifications** opens the full list, which can be filtered by type and paged. **Clear read** removes the ones already read. Read notifications are deleted automatically after 90 days.
+- While a page is open, the bell checks for new notifications every 30 seconds. This check does not count as activity, so the 30-minute idle sign-out still applies. A new notification rings the bell and shows a toast.
+- Who is told what:
+  - **Students**: marks saved or changed (one notification per subject, updated in place), early warnings, enrolled in or removed from a subject, mentoring sessions approved, rescheduled, declined or completed, made or no longer a peer mentor, replies to their support requests, a new semester.
+  - **Lecturers**: a subject assigned or taken away, class list changes, assessment weights changed for their subject, mentoring requests and cancellations, replies to their support requests, a new semester.
+  - **Admins**: new student or lecturer account requests and new support requests. These are marked read for every admin once one admin handles them. Admins are also told when another admin changes the active semester.
+  - **Everyone**: a security notice when an administrator resets their password, and a welcome message when their account request is approved.
+- Each notification belongs to one user, and the API ([notifications/api.php](notifications/api.php)) only reads or changes that user's own. Changes need the CSRF token.
+
 ---
 
 ## 5. Administrator Portal (`admin/`)

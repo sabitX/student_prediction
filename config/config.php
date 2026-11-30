@@ -30,7 +30,7 @@ ini_set('log_errors', '1');
 function app_base_path() {
     $base = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
     // Pages live at most one folder deep; step up to the app root.
-    if (preg_match('#/(admin|lecturer|student|auth|actions|tools)$#', $base)) {
+    if (preg_match('#/(admin|lecturer|student|auth|actions|tools|notifications)$#', $base)) {
         $base = dirname($base);
     }
     return rtrim(str_replace('\\', '/', $base), '/');
@@ -46,7 +46,7 @@ function render_error_page($code, $title, $message) {
        . '<title>' . htmlspecialchars($title) . ' | SPTS Nilai University</title>'
        . '<link href="' . htmlspecialchars($base) . '/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet"></head>'
        . '<body class="d-flex align-items-center justify-content-center min-vh-100" style="background:#E6E8E2"><div class="text-center px-3" style="max-width:480px;">'
-       . '<h1 class="display-4 fw-bold text-primary">' . (int)$code . '</h1><h4 class="mb-3">' . htmlspecialchars($title) . '</h4>'
+       . '<h1 class="display-4 fw-bold text-primary" style="font-size:3.5rem">' . (int)$code . '</h1><h2 class="h4 mb-3" style="font-size:1.5rem">' . htmlspecialchars($title) . '</h2>'
        . '<p class="text-muted">' . htmlspecialchars($message) . '</p>'
        . '<a href="' . htmlspecialchars($base) . '/index.php" class="btn btn-primary mt-2">Go to Home</a></div></body></html>';
 }

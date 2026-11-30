@@ -141,9 +141,14 @@ function support_save($conn, array $form, $user_id = null) {
     }
 }
 
-// Tells the admins by email when email is set up. The request also shows
-// as a badge on Support Requests in the admin menu, so this is best effort.
+// Tells the admins in the bell, and by email when email is set up. The
+// request also shows as a badge on Support Requests in the admin menu, so
+// this is best effort.
 function support_notify_admins($conn, $reference, array $form) {
+    require_once __DIR__ . '/notifications.php';
+    notify_role($conn, 'admin', 'support', "Support request $reference: " . support_category_label($form['category']),
+        "From {$form['full_name']} (" . $form['role'] . ")." . ($form['message'] !== '' ? ' "' . mb_substr($form['message'], 0, 160) . '"' : ''),
+        'admin/support_requests.php', "support:$reference");
     if (!mail_is_configured()) {
         return;
     }

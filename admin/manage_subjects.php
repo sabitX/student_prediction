@@ -5,6 +5,7 @@ require '../includes/csrf.php';
 require '../includes/semester.php';
 require '../includes/audit.php';
 require '../includes/obe.php';
+require '../includes/notifications.php';
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'admin') {
     header("Location: ../auth/login.php");
@@ -40,6 +41,15 @@ function set_subject_lecturer($conn, $subject_id, $lecturer_id) {
             return "Invalid lecturer selected.";
         }
     }
+    $stmt = mysqli_prepare($conn, "SELECT ls.user_id, sub.subject_code, sub.subject_name FROM subjects sub
+                                   LEFT JOIN lecturer_subjects ls ON ls.subject_id = sub.id AND ls.semester_id = ?
+                                   WHERE sub.id = ?");
+    mysqli_stmt_bind_param($stmt, "ii", $semester_id, $subject_id);
+    mysqli_stmt_execute($stmt);
+    $before = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    $previous_id = (int)($before['user_id'] ?? 0);
+
     $stmt = mysqli_prepare($conn, "DELETE FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ?");
     mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
     mysqli_stmt_execute($stmt);
@@ -49,6 +59,22 @@ function set_subject_lecturer($conn, $subject_id, $lecturer_id) {
         mysqli_stmt_bind_param($stmt, "iii", $lecturer_id, $subject_id, $semester_id);
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+    }
+
+    // Tell the lecturer(s) concerned, only when the lecturer really changed.
+    if ($before && $previous_id !== $lecturer_id) {
+        $subject_label = "{$before['subject_code']} {$before['subject_name']}";
+        $semester_name = get_active_semester_name($conn);
+        if ($lecturer_id > 0) {
+            notify($conn, $lecturer_id, 'teaching', "New subject: {$before['subject_code']}",
+                "You've been assigned to teach $subject_label in $semester_name. Its enrolled students are under Enter Marks.",
+                'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "teach:$subject_id:$semester_id");
+        }
+        if ($previous_id > 0) {
+            notify($conn, $previous_id, 'teaching', "Subject reassigned: {$before['subject_code']}",
+                "You're no longer the lecturer for $subject_label in $semester_name. Marks you entered are kept.",
+                'lecturer/lecturer_dashboard.php', "teach:$subject_id:$semester_id");
+        }
     }
     return '';
 }

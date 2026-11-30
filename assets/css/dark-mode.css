@@ -52,6 +52,8 @@
 [data-bs-theme="dark"] .login-card,
 [data-bs-theme="dark"] .register-card,
 [data-bs-theme="dark"] .reset-card,
+[data-bs-theme="dark"] .request-card,
+[data-bs-theme="dark"] .notice-card,
 [data-bs-theme="dark"] .mentor-card,
 [data-bs-theme="dark"] .role-card,
 [data-bs-theme="dark"] .feature-card,
@@ -182,7 +184,7 @@
     background: #0B1220 !important;
     border-top-color: #1F2B3D;
 }
-[data-bs-theme="dark"] .active-semester h6 { color: #E2E8F0; }
+[data-bs-theme="dark"] .active-semester .active-semester-name { color: #E2E8F0; }
 
 /* ── Landing page hero is already dark; leave it. Light sections
    below it get the same card treatment as everywhere else. ────── */

@@ -12,6 +12,11 @@ $full_name       = $_SESSION['full_name'];
 $first_name      = explode(' ', trim($full_name))[0];
 $initials        = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
 $active_semester = h(get_active_semester_name($conn));
+
+// The notification bell: unread count now, the rest from notifications/api.php.
+require_once __DIR__ . '/csrf.php';
+require_once __DIR__ . '/notifications.php';
+$notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,8 +29,9 @@ $active_semester = h(get_active_semester_name($conn));
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
-    <link href="../assets/css/app.css?v=6" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=9" rel="stylesheet">
+    <link href="../assets/css/app.css?v=7" rel="stylesheet">
+    <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -61,7 +67,7 @@ $active_semester = h(get_active_semester_name($conn));
         .nav-item-logout:hover .bi { color: #B42318; }
         .active-semester { padding: 18px 20px; background: #FFFFFF; text-align: center; border-top: 1px solid #E5E9F0; }
         .active-semester p { margin: 0; font-size: 0.72rem; color: #64748B; text-transform: uppercase; letter-spacing: 0.6px; }
-        .active-semester h6 { margin: 4px 0 0; color: #1A3A5C; font-weight: 700; font-size: 0.9rem; }
+        .active-semester .active-semester-name { margin: 4px 0 0; color: #1A3A5C; font-weight: 700; font-size: 0.9rem; text-transform: none; letter-spacing: 0; }
 
         .main-content { margin-left: 240px; flex-grow: 1; padding: 32px; }
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 16px; }
@@ -107,6 +113,25 @@ $active_semester = h(get_active_semester_name($conn));
         <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode">
             <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
         </button>
+        <div class="notif" data-notif data-api="../notifications/api.php" data-csrf="<?php echo h(csrf_token()); ?>">
+            <button type="button" class="theme-toggle notif-toggle" aria-haspopup="dialog" aria-expanded="false" aria-controls="notif-panel"
+                    title="Notifications" aria-label="Notifications<?php echo $notif_unread ? ", $notif_unread unread" : ''; ?>">
+                <i class="bi bi-bell<?php echo $notif_unread ? '-fill' : ''; ?>" aria-hidden="true"></i>
+                <span class="notif-badge"<?php echo $notif_unread ? '' : ' hidden'; ?>><?php echo $notif_unread > 99 ? '99+' : (int)$notif_unread; ?></span>
+            </button>
+            <div class="notif-panel" id="notif-panel" role="dialog" aria-label="Notifications" hidden>
+                <div class="notif-head">
+                    <h2>Notifications</h2>
+                    <button type="button" class="notif-link-btn" data-notif-readall>Mark all as read</button>
+                </div>
+                <div class="notif-tabs" role="tablist" aria-label="Show">
+                    <button type="button" class="notif-tab" role="tab" aria-selected="true" data-filter="all">All</button>
+                    <button type="button" class="notif-tab" role="tab" aria-selected="false" data-filter="unread">Unread</button>
+                </div>
+                <ul class="notif-list" aria-live="polite"></ul>
+                <div class="notif-foot"><a href="../notifications/index.php">See all notifications</a></div>
+            </div>
+        </div>
         <span><?php echo h($topbar_label ?? 'Welcome, ' . $first_name); ?></span>
         <div class="avatar"><?php echo h($initials); ?></div>
     </div>
@@ -117,7 +142,7 @@ $active_semester = h(get_active_semester_name($conn));
         <?php require __DIR__ . '/sidebar.php'; ?>
         <div class="active-semester">
             <p>Active Semester</p>
-            <h6><?php echo $active_semester; ?></h6>
+            <p class="active-semester-name"><?php echo $active_semester; ?></p>
         </div>
     </aside>
 

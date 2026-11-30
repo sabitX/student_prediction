@@ -4,6 +4,7 @@ require '../config/config.php';
 require '../includes/csrf.php';
 require '../includes/login_throttle.php';
 require '../includes/mailer.php';
+require '../includes/notifications.php';
 
 // ── Account request for new lecturers ───────────────────────────────────
 // Staff accounts are never created here: this page only files a request.
@@ -59,6 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             mysqli_stmt_bind_param($stmt, "ssssss", $form['full_name'], $form['email'], $form['personal_email'], $staff_id, $form['department'], $message);
             try {
                 mysqli_stmt_execute($stmt);
+                $request_id = mysqli_insert_id($conn);
                 $saved = true;
             } catch (mysqli_sql_exception $e) {
                 // uniq_pending_email: an identical request arrived at the same
@@ -71,6 +73,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         }
 
         if ($error === '' && !empty($saved)) {
+            notify_role($conn, 'admin', 'account', "New lecturer account request",
+                "{$form['full_name']} · " . "{$form['department']}" . ($staff_id ? " · Staff ID $staff_id" : '') . ".",
+                'admin/account_requests.php', "acct_req:$request_id");
             // Best effort: let the admins know, and confirm to the requester.
             // The request is saved either way, and shows in the admin panel.
             if (mail_is_configured()) {
@@ -108,8 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=6" rel="stylesheet">
-    <link href="../assets/css/app.css?v=6" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=9" rel="stylesheet">
+    <link href="../assets/css/app.css?v=7" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">

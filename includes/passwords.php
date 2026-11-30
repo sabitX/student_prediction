@@ -49,6 +49,14 @@ function set_temporary_password($conn, $user_id, $temp_password) {
     mysqli_stmt_execute($stmt);
     $changed = mysqli_stmt_affected_rows($stmt) > 0;
     mysqli_stmt_close($stmt);
+    if ($changed) {
+        // They'll see this after signing in with the temporary password: if
+        // they didn't ask for a reset, it tells them to speak up.
+        require_once __DIR__ . '/notifications.php';
+        notify($conn, $user_id, 'security', 'Your password was reset',
+            "An administrator reset your password on " . date('j M Y, g:i A') . ". If you didn't ask for this, contact the admin office straight away.",
+            'auth/change_password.php');
+    }
     return $changed;
 }
 ?>

@@ -66,7 +66,19 @@ def remove_sessions(prefix='spttest'):
 PHP_ERROR = re.compile(r'(Warning|Notice|Deprecated|Fatal error|Parse error|Uncaught)\b.*? in [A-Za-z]:|Something went wrong|mysqli_sql_exception', re.S)
 
 
+# Notifications other code writes during a test (to real accounts too, such
+# as the admin) are removed by finish(). None until migration 018 is run.
+def _notifications_max():
+    r = sql_may_fail("SELECT COALESCE(MAX(id),0) FROM notifications")
+    return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+
+
+_NOTIFICATIONS_MAX = _notifications_max()
+
+
 def finish():
+    if _NOTIFICATIONS_MAX is not None:
+        sql_may_fail(f"DELETE FROM notifications WHERE id > {_NOTIFICATIONS_MAX}")
     failed = [n for n, ok in _results if not ok]
     print(f'\n{len(_results) - len(failed)}/{len(_results)} passed', flush=True)
     sys.exit(1 if failed else 0)

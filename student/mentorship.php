@@ -85,7 +85,20 @@ if (isset($_POST['book_session'])) {
                                                 VALUES (?, ?, ?, ?, ?, ?, ?)");
             mysqli_stmt_bind_param($stmt_book, "iisisss", $student_db_id, $mentor_id, $mentor['full_name'], $subject_id, $session_date, $notes, $status);
             mysqli_stmt_execute($stmt_book);
+            $new_session_id = mysqli_insert_id($conn);
             mysqli_stmt_close($stmt_book);
+
+            // Lecturers answer requests on their dashboard, peer mentors here.
+            $stmt_code = mysqli_prepare($conn, "SELECT subject_code FROM subjects WHERE id = ?");
+            mysqli_stmt_bind_param($stmt_code, "i", $subject_id);
+            mysqli_stmt_execute($stmt_code);
+            $book_code = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_code))['subject_code'] ?? '';
+            mysqli_stmt_close($stmt_code);
+            notify($conn, $mentor_id, 'mentoring', "New mentoring request ($book_code)",
+                "{$student['full_name']} ({$student['student_id']}) asked for a session on " . $when->format('D j M Y, g:i A') . "."
+                . ($notes !== '' ? " Note: " . mb_substr($notes, 0, 140) : ''),
+                $mentor['mentor_type'] === 'Lecturer' ? 'lecturer/lecturer_dashboard.php' : 'student/mentorship.php',
+                "ms:$new_session_id");
             $book_success = "Session request sent to {$mentor['full_name']}. You'll see the status below once they respond.";
         }
     }
@@ -98,8 +111,25 @@ if (isset($_POST['cancel_session']) && csrf_verify()) {
                                           WHERE session_id = ? AND mentee_id = ? AND status IN ('Pending','Approved')");
     mysqli_stmt_bind_param($stmt_cancel, "ii", $sid, $student_db_id);
     mysqli_stmt_execute($stmt_cancel);
-    $flash = mysqli_stmt_affected_rows($stmt_cancel) > 0 ? "Session cancelled." : "That session can no longer be cancelled.";
+    $cancelled = mysqli_stmt_affected_rows($stmt_cancel) > 0;
+    $flash = $cancelled ? "Session cancelled." : "That session can no longer be cancelled.";
     mysqli_stmt_close($stmt_cancel);
+
+    if ($cancelled) {
+        $stmt_ms = mysqli_prepare($conn, "SELECT ms.mentor_id, ms.session_date, sub.subject_code, u.role AS mentor_role
+                                          FROM mentorship_sessions ms JOIN subjects sub ON sub.id = ms.subject_id
+                                          LEFT JOIN users u ON u.id = ms.mentor_id WHERE ms.session_id = ?");
+        mysqli_stmt_bind_param($stmt_ms, "i", $sid);
+        mysqli_stmt_execute($stmt_ms);
+        $ms = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_ms));
+        mysqli_stmt_close($stmt_ms);
+        if ($ms && $ms['mentor_id']) {
+            notify($conn, $ms['mentor_id'], 'mentoring', "Mentoring session cancelled ({$ms['subject_code']})",
+                "{$student['full_name']} cancelled their session on " . date('D j M Y, g:i A', strtotime($ms['session_date'])) . ".",
+                $ms['mentor_role'] === 'lecturer' ? 'lecturer/lecturer_dashboard.php' : 'student/mentorship.php',
+                "ms:$sid");
+        }
+    }
 }
 
 // ── Peer mentor: handle requests addressed to me ───────────────────────

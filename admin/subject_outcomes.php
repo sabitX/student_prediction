@@ -59,6 +59,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_verify()) {
             $after = assessment_weights($conn, $subject_id, $semester_id);
             audit_log($conn, 'Assessment weights changed', "Subject: {$subject['subject_code']} | Semester: " . get_active_semester_name($conn)
                 . " | " . weights_label($before) . " → " . weights_label($after));
+            $stmt = mysqli_prepare($conn, "SELECT user_id FROM lecturer_subjects WHERE subject_id = ? AND semester_id = ? AND user_id IS NOT NULL");
+            mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
+            mysqli_stmt_execute($stmt);
+            $lecturer = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+            mysqli_stmt_close($stmt);
+            if ($lecturer && weights_label($before) !== weights_label($after)) {
+                notify($conn, $lecturer['user_id'], 'teaching', "Assessment weights changed: {$subject['subject_code']}",
+                    "The admin office changed the weights for {$subject['subject_code']} this semester: " . weights_label($before) . " → " . weights_label($after)
+                    . ". Totals and statuses now use the new weights.",
+                    'lecturer/enter_marks.php?subject_id=' . (int)$subject_id, "weights:$subject_id:$semester_id");
+            }
             $success = "Weights for {$subject['subject_code']} saved. This semester's totals and statuses now use them.";
         }
     }

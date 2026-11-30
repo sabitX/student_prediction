@@ -57,7 +57,8 @@ if ($sidebar_role === 'admin') {
 ?>
 <nav class="sidebar-nav">
     <?php foreach ($sidebar_menus[$sidebar_role] ?? [] as [$sidebar_href, $sidebar_icon, $sidebar_label]): ?>
-        <a href="<?php echo $sidebar_href; ?>" class="nav-item<?php echo $sidebar_href === $sidebar_active ? ' active' : ''; ?>">
+        <?php // Full path: pages outside the role's own folder (notifications/) show this menu too. ?>
+        <a href="../<?php echo $sidebar_role . '/' . $sidebar_href; ?>" class="nav-item<?php echo $sidebar_href === $sidebar_active ? ' active' : ''; ?>">
             <i class="bi <?php echo $sidebar_icon; ?>"></i> <?php echo $sidebar_label; ?>
             <?php if (!empty($sidebar_badges[$sidebar_href])): ?>
                 <span class="badge bg-warning text-dark ms-auto"><?php echo $sidebar_badges[$sidebar_href]; ?></span>
