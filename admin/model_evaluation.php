@@ -20,6 +20,7 @@ function pct_text($v) {
 }
 
 $page_title  = 'Early-Warning Accuracy';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_styles = <<<'CSS'
         .container { position: relative; z-index: 100; }
         .metric { text-align: center; padding: 14px 8px; border-radius: 10px; background: #F8FAFC; }
@@ -36,7 +37,7 @@ require '../includes/page_start.php';
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
     <div class="page-header">
         <div>
-            <h2>Early-Warning Accuracy</h2>
+            <h1>Early-Warning Accuracy</h1>
             <p>Every finished result, replayed as if the final exam weren't marked yet. Would the early warning have flagged the students who ended below <?php echo PASS_MARK; ?>%?</p>
         </div>
     </div>

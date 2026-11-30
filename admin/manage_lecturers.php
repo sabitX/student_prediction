@@ -218,11 +218,11 @@ $page_styles     = <<<'CSS'
             transition: all 0.2s;
         }
 
-        .btn-reset { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
-        .btn-reset:hover { background: #FEF3C7; color: #D97706; }
+        .btn-reset { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+        .btn-reset:hover { background: #FEF3C7; color: #92400E; }
 
-        .btn-delete { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
-        .btn-delete:hover { background: #FEE2E2; color: #DC2626; }
+        .btn-delete { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+        .btn-delete:hover { background: #FEE2E2; color: #991B1B; }
         .table > tbody > tr > td {
             vertical-align: middle;
             font-size: 0.88rem;
@@ -266,25 +266,25 @@ require '../includes/page_start.php';
                 <form method="POST">
                     <?php echo csrf_field(); ?>
                     <div class="mb-3">
-                        <label class="form-label">Full Name</label>
-                        <input type="text" name="full_name" class="form-control"
+                        <label class="form-label" for="add_full_name">Full Name</label>
+                        <input type="text" name="full_name" id="add_full_name" class="form-control"
                                placeholder="e.g. Mr. Seow Soon Loong" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Email Address</label>
-                        <input type="email" name="email" class="form-control"
+                        <label class="form-label" for="add_email">Email Address</label>
+                        <input type="email" name="email" id="add_email" class="form-control"
                                placeholder="e.g. seowsl@nilai.edu.my" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Account Type</label>
-                        <select name="account_role" class="form-select">
+                        <label class="form-label" for="add_account_role">Account Type</label>
+                        <select name="account_role" id="add_account_role" class="form-select">
                             <option value="lecturer">Lecturer</option>
                             <option value="admin">Administrator</option>
                         </select>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label">Temporary Password</label>
-                        <input type="password" name="password" class="form-control"
+                        <label class="form-label" for="add_password">Temporary Password</label>
+                        <input type="password" name="password" id="add_password" class="form-control"
                                placeholder="Set a starting password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" autocomplete="new-password">
                         <div class="form-text"><?php echo h(PASSWORD_RULE_TEXT); ?> They will be asked to change it at first login.</div>
                     </div>
@@ -305,7 +305,7 @@ require '../includes/page_start.php';
                     <div style="width: 240px;">
                         <div class="input-group">
                             <span class="input-group-text bg-light border-0" style="color:#94A3B8;"><i class="bi bi-search"></i></span>
-                            <input type="text" id="lecturerSearch" class="form-control bg-light border-0" placeholder="Search faculty..." style="font-size:0.88rem; box-shadow:none;">
+                            <input type="text" id="lecturerSearch" aria-label="Search staff" class="form-control bg-light border-0" placeholder="Search faculty..." style="font-size:0.88rem; box-shadow:none;">
                         </div>
                     </div>
                 </div>
@@ -360,7 +360,7 @@ require '../includes/page_start.php';
                                 <?php endif; ?>
                             </td>
                             <td>
-                                <span class="badge" style="background:#F1F5F9; color:#64748B;">
+                                <span class="badge" style="background:#F1F5F9; color:#475569;">
                                     <?php echo date('d M Y', strtotime($row['created_at'])); ?>
                                 </span>
                             </td>

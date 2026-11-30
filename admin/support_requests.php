@@ -200,6 +200,7 @@ function support_check_icon($ok) {
 }
 
 $page_title = 'Support Requests';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_styles = <<<'CSS'
         .support-meta dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.4px; color: #64748B; font-weight: 600; }
         .support-meta dd { font-size: 0.9rem; color: #1A3A5C; margin-bottom: 12px; word-break: break-word; }
@@ -218,7 +219,7 @@ require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-life-preserver me-2"></i>Support Requests</h2>
+                <h1><i class="bi bi-life-preserver me-2"></i>Support Requests</h1>
                 <p>Requests from students and lecturers through Contact Admin. Verify a person's identity before resetting their password — a request alone never proves who sent it.</p>
             </div>
         </div>

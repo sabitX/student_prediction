@@ -5,6 +5,8 @@
 //   $page_styles      extra CSS for that page (after the shared rules)
 //   $topbar_label     text beside the avatar (default "Welcome, <first name>")
 //   $page_own_alerts  true if the page shows $success/$error itself
+//   $page_h1_shown    true if the page header shows the <h1> (otherwise a
+//                     hidden <h1> with $page_title is added for screen readers)
 // Close the page with includes/page_end.php ($page_scripts goes there).
 // Requires session_check.php, config.php and semester.php to be loaded.
 
@@ -43,8 +45,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
-    <link href="../assets/css/app.css?v=10" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
+    <link href="../assets/css/app.css?v=11" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -87,8 +89,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
 
         .main-content { margin-left: 240px; flex-grow: 1; padding: 32px; }
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; gap: 16px; }
-        .page-header h2 { font-weight: 700; color: #1A3A5C; margin: 0 0 4px; font-size: 1.5rem; }
-        .page-header p { color: #64748B; margin: 0; font-size: 0.9rem; }
+        .page-header h1 { font-weight: 700; color: #1A3A5C; margin: 0 0 4px; font-size: 1.5rem; line-height: 1.2; }
+        .page-header p { color: #55606B; margin: 0; font-size: 0.9rem; }
 
         /* Wavy line pattern on the sidebar and page title bars. */
         .sidebar { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='18'%3E%3Cg fill='none' stroke='%230D7377' stroke-opacity='.12' stroke-width='.8'%3E%3Cpath d='M0 9C10 1 20 1 30 9S50 17 60 9 80 1 90 9 110 17 120 9'/%3E%3Cpath d='M0 9C10 17 20 17 30 9S50 1 60 9 80 17 90 9 110 1 120 9'/%3E%3Cpath d='M-20 9C-10 3 0 3 10 9S30 15 40 9 60 3 70 9 90 15 100 9 120 3 130 9' stroke-opacity='.07'/%3E%3C/g%3E%3C/svg%3E"); background-size: 120px 18px; }
@@ -165,6 +167,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     </aside>
 
     <main class="main-content">
+        <?php if (empty($page_h1_shown)): ?><h1 class="visually-hidden"><?php echo h($page_title); ?></h1><?php endif; ?>
         <?php if (empty($page_own_alerts)): ?>
         <?php if (!empty($success)): ?>
             <div class="alert alert-ok py-2 mb-4"><i class="bi bi-check-circle-fill me-2"></i><?php echo h($success); ?></div>

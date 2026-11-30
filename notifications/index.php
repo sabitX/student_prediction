@@ -101,11 +101,12 @@ $read_total   = array_sum(array_map(fn($r) => (int)$r['c'] - (int)$r['unread'], 
 $filter_url = fn(array $change) => '?' . h(http_build_query(array_filter(array_merge(['show' => $show === 'unread' ? 'unread' : '', 'type' => $type], $change))));
 
 $page_title = 'Notifications';
+$page_h1_shown = true;  // the page header shows the <h1>
 require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-bell me-2"></i>Notifications</h2>
+                <h1><i class="bi bi-bell me-2"></i>Notifications</h1>
                 <p><?php echo $unread_total ? "$unread_total unread. " : "You're all caught up. "; ?>Read notifications are removed after <?php echo NOTIFICATIONS_KEEP_DAYS; ?> days.</p>
             </div>
             <div class="d-flex flex-wrap gap-2">

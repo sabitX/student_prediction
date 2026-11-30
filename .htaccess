@@ -28,6 +28,10 @@ RedirectMatch 404 /\.git(/|$)
     Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
     Header always set Cross-Origin-Opener-Policy "same-origin"
 
+    # Keep the site out of search engine results (a university system,
+    # not a public website). robots.txt only counts at the domain root.
+    Header always set X-Robots-Tag "noindex, nofollow"
+
     # Content Security Policy: everything loads from this site, except the
     # Inter font from Google Fonts. 'unsafe-inline' is needed because pages
     # use inline <script>/<style> blocks and onclick handlers.

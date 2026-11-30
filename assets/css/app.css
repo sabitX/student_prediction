@@ -407,3 +407,40 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
 [data-bs-theme="dark"] .progress-semester { background: #17212F; border-color: #334155; }
 [data-bs-theme="dark"] .progress-semester[open] > summary { border-color: #263447; }
 [data-bs-theme="dark"] .progress-semester-meta { color: #A8B3C2 !important; }
+
+/* ── Readability fixes (audit, November 2026) ───────────────────────── */
+/* Bootstrap's grey and yellow outline buttons are 3.8:1 and 1.6:1 on
+   this app's light surfaces. Dark mode: dark-mode.css. */
+.btn-outline-secondary {
+    --bs-btn-color: #4B5563; --bs-btn-border-color: #8A939E;
+    --bs-btn-hover-bg: #4B5563; --bs-btn-hover-border-color: #4B5563;
+    --bs-btn-active-bg: #4B5563; --bs-btn-active-border-color: #4B5563;
+}
+.btn-outline-warning {
+    --bs-btn-color: #8A5508; --bs-btn-border-color: #D99A06;
+    --bs-btn-hover-color: #1A1205; --bs-btn-hover-bg: #FFC107; --bs-btn-hover-border-color: #FFC107;
+    --bs-btn-active-color: #1A1205; --bs-btn-active-bg: #FFC107; --bs-btn-active-border-color: #FFC107;
+}
+
+/* Brand-teal text that keeps its colour in dark mode (the dark text
+   re-theme leaves text-* classes alone). */
+.text-teal { color: #0D7377; }
+[data-bs-theme="dark"] .text-teal { color: #5FD4D8; }
+
+/* Badges: never smaller than 12px (Bootstrap's 0.75em was 9.8–10.9px
+   inside small table text). */
+.main-content .badge,
+.modal .badge { font-size: max(0.75em, 0.75rem); }
+.badge-status { font-size: max(0.78em, 0.75rem); }
+.clo-pill { font-size: 0.75rem; }
+
+/* Stat-card numbers (lecturer dashboard, Enter Marks): bright greens and
+   ambers were 2.2–2.5:1 on white. Darker in light mode, bright in dark. */
+.stat-card .text-blue   { color: #2563EB; }
+.stat-card .text-green  { color: #047857; }
+.stat-card .text-yellow { color: #B45309; }
+.stat-card .text-red    { color: #DC2626; }
+[data-bs-theme="dark"] .stat-card .text-blue   { color: #60A5FA; }
+[data-bs-theme="dark"] .stat-card .text-green  { color: #34D399; }
+[data-bs-theme="dark"] .stat-card .text-yellow { color: #FBBF24; }
+[data-bs-theme="dark"] .stat-card .text-red    { color: #F87171; }

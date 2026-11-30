@@ -393,8 +393,8 @@ require '../includes/page_start.php';
 
                 <form method="GET" class="row g-3 align-items-end mb-4">
                     <div class="col-md-8">
-                        <label class="form-label fw-semibold">Subject you need help with</label>
-                        <select name="search_subject" class="form-select">
+                        <label class="form-label fw-semibold" for="search_subject">Subject you need help with</label>
+                        <select name="search_subject" id="search_subject" class="form-select">
                             <option value="">-- Select a subject --</option>
                             <?php foreach ($subjects as $sub): ?>
                                 <option value="<?php echo $sub['id']; ?>"
@@ -640,13 +640,13 @@ ob_start();
                         <div>Requesting session with: <strong id="modal_mentor_name"></strong></div>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label fw-semibold" style="color:#1A3A5C;">Preferred Date & Time</label>
-                        <input type="datetime-local" name="session_date" class="form-control"
+                        <label class="form-label fw-semibold" for="session_date" style="color:#1A3A5C;">Preferred Date & Time</label>
+                        <input type="datetime-local" name="session_date" id="session_date" class="form-control"
                                required min="<?php echo date('Y-m-d\TH:i'); ?>" max="<?php echo date('Y-m-d\TH:i', strtotime('+' . SESSION_MAX_DAYS_AHEAD . ' days')); ?>" style="background:#F8FAFC; border-color:#E2E8F0;">
                     </div>
                     <div class="mb-2">
-                        <label class="form-label fw-semibold" style="color:#1A3A5C;">What do you need help with?</label>
-                        <textarea name="meeting_notes" class="form-control" rows="3"
+                        <label class="form-label fw-semibold" for="meeting_notes" style="color:#1A3A5C;">What do you need help with?</label>
+                        <textarea name="meeting_notes" id="meeting_notes" class="form-control" rows="3"
                                   placeholder="e.g. I need help understanding SQL Joins before my final exam."
                                   maxlength="<?php echo SESSION_NOTES_MAX; ?>" style="background:#F8FAFC; border-color:#E2E8F0; resize:none;"></textarea>
                         <small class="text-muted mt-1 d-block" style="font-size:0.75rem;">Optional but recommended. Max 500 characters.</small>

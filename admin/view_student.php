@@ -57,6 +57,7 @@ $history = student_semester_history($conn, $id);
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'Student Profile';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         .container { position: relative; z-index: 100; }
@@ -71,7 +72,7 @@ require '../includes/page_start.php';
 
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-person-badge me-2"></i>Student Profile</h2>
+                <h1><i class="bi bi-person-badge me-2"></i>Student Profile</h1>
                 <p>Detailed academic record for this student.</p>
             </div>
             <a href="manage_students.php" class="btn btn-sm" style="background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; font-weight:600; height:fit-content;">

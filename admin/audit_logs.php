@@ -49,11 +49,12 @@ mysqli_stmt_close($stmt);
 $actors = mysqli_query($conn, "SELECT DISTINCT u.id, u.full_name FROM audit_logs a JOIN users u ON u.id = a.user_id ORDER BY u.full_name");
 
 $page_title = 'Audit Log';
+$page_h1_shown = true;  // the page header shows the <h1>
 require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-clock-history me-2"></i>Audit Log</h2>
+                <h1><i class="bi bi-clock-history me-2"></i>Audit Log</h1>
                 <p>Every mark change (with old → new values) and every administrator action. Showing the latest <?php echo count($logs); ?> matching entries (max 500).<br><span class="small"><i class="bi bi-archive me-1"></i>Kept for the current month. When a month ends, its entries are emailed to the administrators as a PDF and then removed.</span></p>
             </div>
         </div>
@@ -95,7 +96,7 @@ require '../includes/page_start.php';
                     <?php foreach ($logs as $log): ?>
                         <tr>
                             <td class="text-nowrap text-muted"><?php echo date('d M Y, h:i A', strtotime($log['created_at'])); ?></td>
-                            <td><?php echo h($log['actor']); ?><?php if ($log['actor_deleted']): ?> <span class="badge bg-light text-muted border">deleted</span><?php endif; ?></td>
+                            <td><?php echo h($log['actor']); ?><?php if ($log['actor_deleted']): ?> <span class="badge-status badge-status-pending">deleted</span><?php endif; ?></td>
                             <td><span class="badge bg-secondary"><?php echo h($log['action']); ?></span></td>
                             <td><?php echo h($log['details']); ?></td>
                         </tr>

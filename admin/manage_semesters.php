@@ -251,11 +251,12 @@ $semesters = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 mysqli_stmt_close($stmt);
 
 $page_title = 'Semesters';
+$page_h1_shown = true;  // the page header shows the <h1>
 require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-calendar3 me-2"></i>Semesters</h2>
+                <h1><i class="bi bi-calendar3 me-2"></i>Semesters</h1>
                 <p>Each level has its own intakes. Marks, results and enrolments for a level are recorded against its active semester.</p>
             </div>
         </div>

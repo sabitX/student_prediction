@@ -60,6 +60,7 @@ mysqli_stmt_close($stmt);
 $field_class = fn($field) => isset($errors[$field]) ? ' is-invalid' : '';
 
 $page_title = 'Contact Admin';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_styles = <<<'CSS'
         .support-identity { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 12px 16px; font-size: 0.85rem; }
         .support-identity dt { font-weight: 600; color: #64748B; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.4px; }
@@ -71,7 +72,7 @@ require __DIR__ . '/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-headset me-2"></i>Contact Admin</h2>
+                <h1><i class="bi bi-headset me-2"></i>Contact Admin</h1>
                 <p>Ask the administrator for help with your account or the system. You can follow your requests below.</p>
             </div>
         </div>

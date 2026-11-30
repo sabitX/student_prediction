@@ -70,7 +70,7 @@ foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, subject_code FROM subj
     foreach (active_semesters($conn) as $sem) {
         foreach (obe_cohort_clo($conn, (int)$sub['id'], $sem['id']) as $clo) {
             if ($clo['cqi_required']) {
-                $cqi_list[] = ['subject_code' => $sub['subject_code'] . ' · ' . level_label($sem['level_group']), 'subject_id' => (int)$sub['id']] + $clo;
+                $cqi_list[] = ['subject_code' => $sub['subject_code'], 'level' => level_label($sem['level_group']), 'subject_id' => (int)$sub['id']] + $clo;
             }
         }
     }
@@ -309,12 +309,12 @@ require '../includes/page_start.php';
                             <tr>
                                 <td style="padding:10px 8px;">
                                     <a href="subject_outcomes.php?id=<?php echo $clo['subject_id']; ?>" class="fw-bold text-decoration-none"><?php echo h($clo['subject_code'] . ' ' . $clo['clo_code']); ?></a>
-                                    <span class="text-muted" style="font-size:0.75rem;"><?php echo h($clo['plo_code']); ?></span>
+                                    <span class="text-muted d-block" style="font-size:0.75rem;"><?php echo h($clo['level'] . ' · ' . $clo['plo_code']); ?></span>
                                 </td>
                                 <td class="text-end" style="padding:10px 8px;">
                                     <span class="<?php echo status_badge_class('Fail'); ?>"><?php echo number_format($clo['pct'], 0); ?>% / <?php echo number_format($clo['kpi'], 0); ?>%</span>
                                 </td>
-                                <td class="text-end" style="padding:10px 8px; font-size:0.75rem;">
+                                <td class="text-end" style="padding:10px 8px; font-size:0.75rem; white-space:nowrap;">
                                     <?php echo $clo['cqi'] ? '<span class="text-success"><i class="bi bi-check2-circle"></i> Action logged</span>' : '<span class="text-muted">No action yet</span>'; ?>
                                 </td>
                             </tr>

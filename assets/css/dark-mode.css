@@ -325,3 +325,68 @@
     border-color: #1E5457 !important;
     color: #A5E4E6 !important;
 }
+
+/* ── Readability fixes (audit, November 2026) ───────────────────────── */
+/* Bootstrap's .table-light header stays light grey in dark mode while
+   the text re-theme above turns its text white (1.2:1). Dark header. */
+[data-bs-theme="dark"] .table-light {
+    --bs-table-color: #E2E8F0;
+    --bs-table-bg: #16202E;
+    --bs-table-border-color: #263447;
+    --bs-table-striped-bg: #1B2636;
+    --bs-table-striped-color: #E2E8F0;
+    --bs-table-active-bg: #1E293B;
+    --bs-table-active-color: #E2E8F0;
+    --bs-table-hover-bg: #1E293B;
+    --bs-table-hover-color: #E2E8F0;
+}
+
+/* Outline buttons: Bootstrap's mid-tone text is 2–3.5:1 on dark cards. */
+[data-bs-theme="dark"] .btn-outline-secondary {
+    --bs-btn-color: #CBD5E1; --bs-btn-border-color: #475569;
+    --bs-btn-hover-color: #F1F5F9; --bs-btn-hover-bg: #334155; --bs-btn-hover-border-color: #64748B;
+    --bs-btn-active-color: #F1F5F9; --bs-btn-active-bg: #334155; --bs-btn-active-border-color: #64748B;
+    --bs-btn-disabled-color: #94A3B8; --bs-btn-disabled-border-color: #334155;
+}
+[data-bs-theme="dark"] .btn-outline-primary {
+    --bs-btn-color: #8AB8FF; --bs-btn-border-color: #3B6FC4;
+    --bs-btn-hover-color: #FFFFFF; --bs-btn-hover-bg: #2B5CB0; --bs-btn-hover-border-color: #2B5CB0;
+    --bs-btn-active-color: #FFFFFF; --bs-btn-active-bg: #2B5CB0; --bs-btn-active-border-color: #2B5CB0;
+}
+[data-bs-theme="dark"] .btn-outline-success {
+    --bs-btn-color: #6FD3A0; --bs-btn-border-color: #2F7D5B;
+    --bs-btn-hover-color: #FFFFFF; --bs-btn-hover-bg: #2F7D5B; --bs-btn-hover-border-color: #2F7D5B;
+    --bs-btn-active-color: #FFFFFF; --bs-btn-active-bg: #2F7D5B; --bs-btn-active-border-color: #2F7D5B;
+}
+[data-bs-theme="dark"] .btn-outline-danger {
+    --bs-btn-color: #F28B82; --bs-btn-border-color: #A84444;
+    --bs-btn-hover-color: #FFFFFF; --bs-btn-hover-bg: #A84444; --bs-btn-hover-border-color: #A84444;
+    --bs-btn-active-color: #FFFFFF; --bs-btn-active-bg: #A84444; --bs-btn-active-border-color: #A84444;
+}
+[data-bs-theme="dark"] .btn-outline-warning {
+    --bs-btn-color: #F3C24E; --bs-btn-border-color: #9C7417;
+    --bs-btn-hover-color: #1A1205; --bs-btn-hover-bg: #F3C24E; --bs-btn-hover-border-color: #F3C24E;
+    --bs-btn-active-color: #1A1205; --bs-btn-active-bg: #F3C24E; --bs-btn-active-border-color: #F3C24E;
+}
+
+/* Grey chips and buttons written inline (Year 1/2/3, Back to Students,
+   Download CSV Template, staff "since" dates): the panel rule above
+   darkens their background, so their slate text needs to go light. */
+[data-bs-theme="dark"] [style*="#F1F5F9" i][style*="color:#475569" i],
+[data-bs-theme="dark"] [style*="#F1F5F9" i][style*="color: #475569" i],
+[data-bs-theme="dark"] [style*="#F1F5F9" i][style*="color:#64748B" i],
+[data-bs-theme="dark"] [style*="#F1F5F9" i][style*="color: #64748B" i] {
+    color: #CBD5E1 !important;
+    border-color: #334155 !important;
+}
+
+/* Teal text links on public pages (Privacy, Contact Admin, sign-in). */
+[data-bs-theme="dark"] .link-custom { color: #5FD4D8 !important; }
+[data-bs-theme="dark"] .link-custom:hover { color: #8BE3E6 !important; }
+
+/* Public Contact Admin "Student / Lecturer" choice: the unselected
+   option's slate text vanished on the dark card. */
+[data-bs-theme="dark"] .role-choice .btn-outline-secondary { color: #CBD5E1; border-color: #475569; }
+
+/* Sidebar "Current Intakes" caption. */
+[data-bs-theme="dark"] .active-semester > p:first-child { color: #94A3B8; }

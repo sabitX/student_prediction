@@ -341,14 +341,14 @@ $page_styles     = <<<'CSS'
         .btn-edit { background: #EFF6FF; color: #2563EB; border: 1px solid #BFDBFE; }
         .btn-edit:hover { background: #DBEAFE; color: #2563EB; }
 
-        .btn-mentor-add { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
-        .btn-mentor-add:hover { background: #D1FAE5; color: #059669; }
+        .btn-mentor-add { background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; }
+        .btn-mentor-add:hover { background: #D1FAE5; color: #065F46; }
 
-        .btn-mentor-rev { background: #FFFBEB; color: #D97706; border: 1px solid #FDE68A; }
-        .btn-mentor-rev:hover { background: #FEF3C7; color: #D97706; }
+        .btn-mentor-rev { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
+        .btn-mentor-rev:hover { background: #FEF3C7; color: #92400E; }
 
-        .btn-delete { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
-        .btn-delete:hover { background: #FEE2E2; color: #DC2626; }
+        .btn-delete { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
+        .btn-delete:hover { background: #FEE2E2; color: #991B1B; }
         .table > tbody > tr > td {
             vertical-align: middle;
             font-size: 0.88rem;
@@ -450,20 +450,20 @@ require '../includes/page_start.php';
             <form method="POST">
                 <?php echo csrf_field(); ?>
                 <div class="mb-3">
-                    <label class="form-label">Full Name</label>
-                    <input type="text" name="full_name" class="form-control" placeholder="Student's full name" required>
+                    <label class="form-label" for="add_full_name">Full Name</label>
+                    <input type="text" name="full_name" id="add_full_name" class="form-control" placeholder="Student's full name" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Email Address</label>
-                    <input type="email" name="email" class="form-control" placeholder="student@nilai.edu.my" required>
+                    <label class="form-label" for="add_email">Email Address</label>
+                    <input type="email" name="email" id="add_email" class="form-control" placeholder="student@nilai.edu.my" required>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Temporary Password</label>
-                    <input type="password" name="password" class="form-control" placeholder="Temporary password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" autocomplete="new-password">
+                    <label class="form-label" for="add_password">Temporary Password</label>
+                    <input type="password" name="password" id="add_password" class="form-control" placeholder="Temporary password" required minlength="<?php echo PASSWORD_MIN_LENGTH; ?>" autocomplete="new-password">
                     <div class="form-text" style="font-size:0.8rem;"><?php echo h(PASSWORD_RULE_TEXT); ?> They change it at first login.</div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Student ID</label>
+                    <label class="form-label" for="addStudentIdField">Student ID</label>
                     <input type="text" name="student_id" id="addStudentIdField" class="form-control" placeholder="e.g. n00021960" required>
                     <small class="text-muted d-block mt-1" style="font-size:0.75rem;">
                         Academic level is auto-detected — no need to select it.
@@ -471,15 +471,15 @@ require '../includes/page_start.php';
                     </small>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label">Programme</label>
-                    <select name="course" class="form-select" required>
+                    <label class="form-label" for="add_course">Programme</label>
+                    <select name="course" id="add_course" class="form-select" required>
                         <option value="">-- Select programme --</option>
                         <?php render_programme_options(); ?>
                     </select>
                 </div>
                 <div class="mb-4">
-                    <label class="form-label">Year of Study</label>
-                    <select name="year_of_study" class="form-select" required>
+                    <label class="form-label" for="add_year">Year of Study</label>
+                    <select name="year_of_study" id="add_year" class="form-select" required>
                         <option value="">-- Select year --</option>
                         <option value="1">Year 1</option>
                         <option value="2">Year 2</option>
@@ -655,13 +655,13 @@ ob_start();
                         <div>Editing: <strong id="modal_edit_name"></strong> (<span id="modal_edit_sid"></span>)</div>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label" style="color:#1A3A5C; font-weight:600; font-size:0.88rem;">Programme</label>
+                        <label class="form-label" for="modal_edit_course" style="color:#1A3A5C; font-weight:600; font-size:0.88rem;">Programme</label>
                         <select name="edit_course" id="modal_edit_course" class="form-select" required style="background:#F8FAFC; border-color:#E2E8F0;">
                             <?php render_programme_options(); ?>
                         </select>
                     </div>
                     <div class="mb-2">
-                        <label class="form-label" style="color:#1A3A5C; font-weight:600; font-size:0.88rem;">Year of Study</label>
+                        <label class="form-label" for="modal_edit_year" style="color:#1A3A5C; font-weight:600; font-size:0.88rem;">Year of Study</label>
                         <select name="edit_year_of_study" id="modal_edit_year" class="form-select" required style="background:#F8FAFC; border-color:#E2E8F0;">
                             <option value="1">Year 1</option>
                             <option value="2">Year 2</option>

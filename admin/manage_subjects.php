@@ -323,23 +323,23 @@ require '../includes/page_start.php';
                 <form method="POST">
                     <?php echo csrf_field(); ?>
                     <div class="mb-3">
-                        <label class="form-label">Subject Code</label>
-                        <input type="text" name="subject_code" class="form-control"
+                        <label class="form-label" for="add_subject_code">Subject Code</label>
+                        <input type="text" name="subject_code" id="add_subject_code" class="form-control"
                                placeholder="e.g. EC2301" required pattern="[A-Za-z0-9]{3,20}" maxlength="20">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Subject Name</label>
-                        <input type="text" name="subject_name" class="form-control"
+                        <label class="form-label" for="add_subject_name">Subject Name</label>
+                        <input type="text" name="subject_name" id="add_subject_name" class="form-control"
                                placeholder="e.g. Database Development" required maxlength="100">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Credit Hours</label>
-                        <input type="number" name="credit_hours" class="form-control" value="3" min="1" max="6" step="0.5" required>
+                        <label class="form-label" for="add_credit_hours">Credit Hours</label>
+                        <input type="number" name="credit_hours" id="add_credit_hours" class="form-control" value="3" min="1" max="6" step="0.5" required>
                         <small class="text-muted mt-1 d-block" style="font-size:0.75rem;">Used to weight this subject in GPA and CGPA.</small>
                     </div>
                     <div class="mb-4">
-                        <label class="form-label">Lecturer (all current intakes)</label>
-                        <select name="lecturer_id" class="form-select">
+                        <label class="form-label" for="add_lecturer_id">Lecturer (all current intakes)</label>
+                        <select name="lecturer_id" id="add_lecturer_id" class="form-select">
                             <option value="0">-- No lecturer assigned yet --</option>
                             <?php foreach ($lec_list as $lec): ?>
                                 <option value="<?php echo $lec['id']; ?>">
@@ -366,7 +366,7 @@ require '../includes/page_start.php';
                     <div style="width: 240px;">
                         <div class="input-group">
                             <span class="input-group-text bg-light border-0" style="color:#94A3B8;"><i class="bi bi-search"></i></span>
-                            <input type="text" id="subjectSearch" class="form-control bg-light border-0" placeholder="Search subjects..." style="font-size:0.88rem; box-shadow:none;">
+                            <input type="text" id="subjectSearch" aria-label="Search subjects" class="form-control bg-light border-0" placeholder="Search subjects..." style="font-size:0.88rem; box-shadow:none;">
                         </div>
                     </div>
                 </div>

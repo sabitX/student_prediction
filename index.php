@@ -24,14 +24,15 @@ unset($env_settings);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title>SPTS — Student Performance Tracking System | Nilai University</title>
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="assets/css/dark-mode.css?v=13" rel="stylesheet">
-    <link href="assets/css/app.css?v=10" rel="stylesheet">
+    <link href="assets/css/dark-mode.css?v=14" rel="stylesheet">
+    <link href="assets/css/app.css?v=11" rel="stylesheet">
     <link rel="icon" href="assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="assets/images/apple-touch-icon.png">
@@ -209,6 +210,7 @@ unset($env_settings);
     .hero-mockup-img {
         width: 100%;
         max-width: 580px;
+        height: auto;
         border-radius: 12px;
         box-shadow:
             0 0 0 1px rgba(0,0,0,0.06),
@@ -302,7 +304,7 @@ unset($env_settings);
 
     .feature-card:hover {
         border-color: #0D7377;
-        box-shadow: 0 8px 32px rgba(13,115,119,0.12);
+        box-shadow: 0 8px 32px rgba(15,23,42,0.12);
         transform: translateY(-3px);
     }
 
@@ -347,7 +349,7 @@ unset($env_settings);
     }
 
     .role-card:hover {
-        box-shadow: 0 10px 36px rgba(26,58,92,0.12);
+        box-shadow: 0 10px 36px rgba(15,23,42,0.12);
         transform: translateY(-3px);
     }
 
@@ -474,9 +476,10 @@ unset($env_settings);
             <div class="col-lg-7">
                 <div class="hero-mockup-wrapper">
                     <img
-                        src="assets/images/mockup.png"
+                        src="assets/images/mockup.png?v=2"
                         alt="SPTS Lecturer Dashboard — Mark Entry Grid"
                         class="hero-mockup-img"
+                        width="1600" height="960"
                     >
                 </div>
             </div>

@@ -160,7 +160,7 @@ require '../includes/page_start.php';
         </p>
 
         <div class="mb-4">
-            <label class="form-label fw-semibold">Subject</label>
+            <label class="form-label fw-semibold" for="subject_select">Subject</label>
             <select id="subject_select" class="form-select" onchange="loadExistingMarks(this.value)">
                 <option value="">-- Select Subject --</option>
                 <?php while ($sub = mysqli_fetch_assoc($subjects)): ?>
@@ -177,8 +177,8 @@ require '../includes/page_start.php';
 
         <div class="row g-4 mb-4">
             <div class="col-6">
-                <label class="form-label fw-semibold">
-                    Assignment <span class="weight-tag" data-component="assignment" style="color:#7DD3D6; font-size:0.75rem;"></span>
+                <label class="form-label fw-semibold" for="c_assignment">
+                    Assignment <span class="weight-tag text-teal" data-component="assignment" style="font-size:0.75rem;"></span>
                     <span class="locked-label ms-1" id="label_assignment" style="display:none;">
                         <i class="bi bi-lock-fill"></i> Database
                     </span>
@@ -188,8 +188,8 @@ require '../includes/page_start.php';
                        placeholder="0 – 100" oninput="calcWhatIf()">
             </div>
             <div class="col-6">
-                <label class="form-label fw-semibold">
-                    Midterm <span class="weight-tag" data-component="midterm" style="color:#7DD3D6; font-size:0.75rem;"></span>
+                <label class="form-label fw-semibold" for="c_midterm">
+                    Midterm <span class="weight-tag text-teal" data-component="midterm" style="font-size:0.75rem;"></span>
                     <span class="locked-label ms-1" id="label_midterm" style="display:none;">
                         <i class="bi bi-lock-fill"></i> Database
                     </span>
@@ -199,8 +199,8 @@ require '../includes/page_start.php';
                        placeholder="0 – 100" oninput="calcWhatIf()">
             </div>
             <div class="col-6">
-                <label class="form-label fw-semibold" style="color:#0D7377;">
-                    Final Exam <span class="weight-tag" data-component="final_exam" style="color:#7DD3D6; font-size:0.75rem;"></span>
+                <label class="form-label fw-semibold" for="c_final" style="color:#0D7377;">
+                    Final Exam <span class="weight-tag text-teal" data-component="final_exam" style="font-size:0.75rem;"></span>
                 </label>
                 <input type="number" id="c_final" class="form-control input-target"
                        min="0" max="100" step="0.01"
@@ -210,8 +210,8 @@ require '../includes/page_start.php';
                 </small>
             </div>
             <div class="col-6">
-                <label class="form-label fw-semibold">
-                    Attendance <span class="weight-tag" data-component="attendance" style="color:#7DD3D6; font-size:0.75rem;"></span>
+                <label class="form-label fw-semibold" for="c_attendance">
+                    Attendance <span class="weight-tag text-teal" data-component="attendance" style="font-size:0.75rem;"></span>
                     <span class="locked-label ms-1" id="label_attendance" style="display:none;">
                         <i class="bi bi-lock-fill"></i> Database
                     </span>
@@ -271,7 +271,7 @@ require '../includes/page_start.php';
             <div id="result-box" style="display:none;">
                 <div class="text-center mb-4">
                     <p class="text-muted mb-1 fw-semibold" style="font-size:0.85rem;">Projected Total Score</p>
-                    <h1 id="result-score" class="fw-bold display-3 mb-0" style="color:#1A3A5C;">0%</h1>
+                    <p id="result-score" class="fw-bold display-3 mb-0" style="color:#1A3A5C;">0%</p>
                 </div>
 
                 <div class="progress mb-4" style="height:14px; border-radius:10px; background:#F1F5F9;">

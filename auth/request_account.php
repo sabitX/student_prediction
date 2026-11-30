@@ -113,8 +113,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
-    <link href="../assets/css/app.css?v=10" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
+    <link href="../assets/css/app.css?v=11" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -164,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         .login-title { font-size: 1.25rem; font-weight: 700; color: #1A3A5C; margin-bottom: 4px; text-align: center; }
         .login-subtitle { font-size: 0.85rem; color: #6C757D; text-align: center; margin-bottom: 24px; }
         .form-label { font-size: 0.85rem; font-weight: 600; color: #1A3A5C; }
-        .form-label .optional { font-weight: 400; color: #94A3B8; }
+        .form-label .optional { font-weight: 400; color: #64748B; }
         .form-text { font-size: 0.75rem; }
 
         .input-group-text { background: #F8FAFC; border-right: none; color: #6C757D; }

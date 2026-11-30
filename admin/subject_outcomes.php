@@ -200,6 +200,7 @@ foreach ($clos as $clo) {
 ?>
 <?php
 $page_title = 'Assessment & Outcomes — ' . $subject['subject_code'];
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_styles = <<<'CSS'
         .container { position: relative; z-index: 100; }
         .form-control, .form-select { background: #F8FAFC; border: 1px solid #E2E8F0; font-size: 0.88rem; border-radius: 8px; }
@@ -210,7 +211,7 @@ require '../includes/page_start.php';
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
     <div class="page-header">
         <div>
-            <h2><?php echo h($subject['subject_code']); ?> Assessment &amp; Outcomes</h2>
+            <h1><?php echo h($subject['subject_code']); ?> Assessment &amp; Outcomes</h1>
             <p><?php echo h($subject['subject_name']); ?> · <?php echo h(number_format((float)$subject['credit_hours'], 1)); ?> credit hours</p>
         </div>
         <a href="manage_subjects.php" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left me-1"></i>Subjects</a>

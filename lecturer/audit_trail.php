@@ -26,6 +26,7 @@ mysqli_stmt_close($stmt_logs);
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'Audit Trail';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         body {
@@ -60,7 +61,7 @@ require '../includes/page_start.php';
 
         <div class="page-header">
             <div>
-                <h2>Audit Trail</h2>
+                <h1>Audit Trail</h1>
                 <p>A record of your recent mark entries and data changes. Entries are kept for the current month, then archived by the administrators.</p>
             </div>
             <div class="badge-semester">

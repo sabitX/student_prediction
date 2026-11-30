@@ -260,11 +260,12 @@ $history = mysqli_query($conn, "SELECT r.*, a.full_name AS admin_name
                                 ORDER BY r.resolved_at DESC LIMIT 20");
 
 $page_title = 'Account Requests';
+$page_h1_shown = true;  // the page header shows the <h1>
 require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-person-plus me-2"></i>Account Requests</h2>
+                <h1><i class="bi bi-person-plus me-2"></i>Account Requests</h1>
                 <p>New lecturers ask from the staff sign-in page, newly admitted students from the student sign-in page. Check lecturers with HR or the department, and students against admission records, before approving.</p>
             </div>
         </div>

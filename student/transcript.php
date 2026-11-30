@@ -100,8 +100,8 @@ function gpa_text($v) {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
-    <link href="../assets/css/app.css?v=10" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
+    <link href="../assets/css/app.css?v=11" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -188,7 +188,8 @@ function gpa_text($v) {
             font-size: 15pt;
             font-weight: 800;
             letter-spacing: -0.01em;
-            margin-bottom: 2px;
+            line-height: inherit;
+            margin: 0 0 2px;
             color: #1A3A5C;
         }
         .doc-subtitle {
@@ -354,7 +355,7 @@ function gpa_text($v) {
     <div class="header-branding">
         <img src="../assets/images/niai1.png" alt="Nilai University Logo">
     </div>
-    <div class="doc-title">Academic Transcript</div>
+    <h1 class="doc-title">Academic Transcript</h1>
     <div class="doc-subtitle">Student Semester Academic Results</div>
     <hr class="thick">
 

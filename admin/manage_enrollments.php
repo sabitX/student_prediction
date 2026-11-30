@@ -207,6 +207,7 @@ if ($subject_id && $semester_id) {
 }
 
 $page_title = 'Enrolments';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_scripts = <<<'JS'
 <script>
 // Typing filters the rows on this page (hidden checkboxes keep their state);
@@ -237,7 +238,7 @@ require '../includes/page_start.php';
 ?>
         <div class="page-header">
             <div>
-                <h2><i class="bi bi-person-check me-2"></i>Subject Enrolments</h2>
+                <h1><i class="bi bi-person-check me-2"></i>Subject Enrolments</h1>
                 <p>Choose which students take each subject in their level's current intake. Lecturers only see enrolled students.</p>
             </div>
         </div>
@@ -271,7 +272,7 @@ require '../includes/page_start.php';
                     </select>
                 </div>
                 <div class="col-md-6 text-md-end">
-                    <span class="badge bg-primary fs-6"><?php echo $enrolled_count; ?> of <?php echo $all_students; ?> <?php echo h(level_label($intake)); ?> students enrolled in <?php echo $active_semester; ?></span>
+                    <span class="badge bg-primary text-wrap lh-base text-start" style="font-size:0.88rem;"><?php echo $enrolled_count; ?> of <?php echo $all_students; ?> <?php echo h(level_label($intake)); ?> students enrolled in <?php echo $active_semester; ?></span>
                 </div>
                 <!-- Enter in the search box, or a level change, searches every student. -->
                 <div class="col-12 d-flex flex-wrap gap-2 mt-3">

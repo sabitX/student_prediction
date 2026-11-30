@@ -80,6 +80,7 @@ function mark_input_value($v) {
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'Enter Marks';
+$page_h1_shown = true;  // the page header shows the <h1>
 $topbar_label    = 'Lecturer Dashboard';
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
@@ -95,21 +96,23 @@ $page_styles     = <<<'CSS'
         
         .badge-semester { background: #0D7377; color: white; padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 8px; }
 
+        /* Phones: the class picker gets its own full-width line. */
+        @media (max-width: 575.98px) {
+            .page-header > .d-flex { width: 100%; }
+            .page-header form:has(#subjectPicker) { flex: 1 1 100%; }
+        }
+
         /* Stat Cards */
         .stat-card { background: white; border-radius: 8px; padding: 20px; box-shadow: var(--spts-card-shadow); border: 1px solid var(--spts-card-border); display: flex; flex-direction: column; justify-content: center; }
         .stat-card h3 { font-size: 1.8rem; font-weight: 700; margin: 0 0 4px; line-height: 1; }
         .stat-card p { font-size: 0.8rem; font-weight: 600; color: #1A3A5C; margin: 0; text-transform: uppercase; }
-        .stat-card small { font-size: 0.75rem; color: #94A3B8; }
+        .stat-card small { font-size: 0.75rem; color: #64748B; }
         
         .border-blue { border-left: 5px solid #3B82F6; }
         .border-green { border-left: 5px solid #10B981; }
         .border-yellow { border-left: 5px solid #F59E0B; }
         .border-red { border-left: 5px solid #EF4444; }
 
-        .text-blue { color: #3B82F6; }
-        .text-green { color: #10B981; }
-        .text-yellow { color: #F59E0B; }
-        .text-red { color: #EF4444; }
 
         /* Academic-level filter tabs (compact toggle group, not stat cards) */
         .level-filter-bar {
@@ -236,7 +239,7 @@ require '../includes/page_start.php';
 
             <div class="page-header">
                 <div>
-                    <h2>Mark Entry Grid</h2>
+                    <h1>Mark Entry Grid</h1>
                     <p>
                         <?php if ($no_subjects_assigned): ?>
                             No subjects assigned yet
@@ -251,10 +254,17 @@ require '../includes/page_start.php';
                         <form method="GET" class="m-0">
                             <label for="subjectPicker" class="visually-hidden">Class</label>
                             <select name="class" id="subjectPicker" class="form-select form-select-sm" onchange="this.form.submit()">
-                                <?php foreach ($my_subjects as $sub): ?>
-                                    <option value="<?php echo h(class_key($sub)); ?>" <?php echo class_key($sub) === class_key($sub_info) ? 'selected' : ''; ?>>
-                                        <?php echo h(class_label($sub) . ' — ' . $sub['subject_name'] . ' (' . $sub['students'] . ')'); ?>
-                                    </option>
+                                <?php
+                                $picker_groups = [];
+                                foreach ($my_subjects as $sub) { $picker_groups[$sub['level_group']][] = $sub; }
+                                foreach ($picker_groups as $picker_level => $picker_subs): ?>
+                                    <optgroup label="<?php echo h(level_label($picker_level)); ?>">
+                                    <?php foreach ($picker_subs as $sub): ?>
+                                        <option value="<?php echo h(class_key($sub)); ?>" <?php echo class_key($sub) === class_key($sub_info) ? 'selected' : ''; ?>>
+                                            <?php echo h($sub['subject_code'] . ' ' . $sub['subject_name'] . ' (' . $sub['students'] . ')'); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                    </optgroup>
                                 <?php endforeach; ?>
                             </select>
                         </form>
@@ -400,16 +410,16 @@ require '../includes/page_start.php';
                                 <td><a href="#" class="student-id"><?php echo h($row['student_id']); ?></a></td>
                                 <td class="student-name"><?php echo $student_name_esc; ?></td>
                                 <td class="text-center">
-                                    <input type="text" inputmode="decimal" name="assignment_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($a); ?>" aria-label="Enter Assignment mark for <?php echo $student_name_esc; ?>"> <span style="color:#94A3B8; font-size:0.78rem;">%</span>
+                                    <input type="text" inputmode="decimal" name="assignment_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($a); ?>" aria-label="Enter Assignment mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
                                 </td>
                                 <td class="text-center">
-                                    <input type="text" inputmode="decimal" name="midterm_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($m); ?>" aria-label="Enter Midterm mark for <?php echo $student_name_esc; ?>"> <span style="color:#94A3B8; font-size:0.78rem;">%</span>
+                                    <input type="text" inputmode="decimal" name="midterm_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($m); ?>" aria-label="Enter Midterm mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
                                 </td>
                                 <td class="text-center">
-                                    <input type="text" inputmode="decimal" name="final_exam_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($f); ?>" aria-label="Enter Final Exam mark for <?php echo $student_name_esc; ?>"> <span style="color:#94A3B8; font-size:0.78rem;">%</span>
+                                    <input type="text" inputmode="decimal" name="final_exam_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($f); ?>" aria-label="Enter Final Exam mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
                                 </td>
                                 <td class="text-center">
-                                    <input type="text" inputmode="decimal" name="attendance_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($t); ?>" aria-label="Enter Attendance mark for <?php echo $student_name_esc; ?>"> <span style="color:#94A3B8; font-size:0.78rem;">%</span>
+                                    <input type="text" inputmode="decimal" name="attendance_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($t); ?>" aria-label="Enter Attendance mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
                                 </td>
                                 <td class="text-center fw-bold" style="color: #1A3A5C;">
                                     <?php echo $total !== '' ? number_format((float)$total,1).'%' : '—'; ?>

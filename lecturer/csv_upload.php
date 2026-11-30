@@ -224,6 +224,7 @@ if (isset($_POST['upload'])) {
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'CSV Bulk Upload';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         .container {
@@ -259,6 +260,11 @@ $page_styles     = <<<'CSS'
             background: #EAF7F8;
             border-color: #0a5e62;
         }
+        /* The file input is visually hidden; show its keyboard focus on the zone. */
+        .upload-zone:has(+ #csv_file:focus-visible) {
+            outline: 3px solid var(--spts-focus);
+            outline-offset: 2px;
+        }
         .upload-icon { font-size: 3rem; margin-bottom: 12px; color: #0D7377; }
         .table > tbody > tr > td {
             vertical-align: middle;
@@ -275,7 +281,7 @@ require '../includes/page_start.php';
     <!-- The same title panel as every other page (includes/page_start.php). -->
     <div class="page-header">
         <div>
-            <h2><i class="bi bi-file-earmark-spreadsheet me-2"></i>CSV Bulk Mark Upload</h2>
+            <h1><i class="bi bi-file-earmark-spreadsheet me-2"></i>CSV Bulk Mark Upload</h1>
             <p>Save marks for many students at once. Each row goes into that student's current intake.</p>
         </div>
         <a href="?download_template=1" class="btn btn-sm btn-outline-secondary text-nowrap"><i class="bi bi-download me-1"></i>Template</a>
@@ -364,14 +370,14 @@ require '../includes/page_start.php';
         <form method="POST" enctype="multipart/form-data" id="upload-form">
             <?php echo csrf_field(); ?>
             <!-- Drag & Drop Zone -->
-            <div class="upload-zone mb-3" id="drop-zone" onclick="document.getElementById('csv_file').click();">
-                <div class="upload-icon">
+            <label class="upload-zone d-block mb-3" id="drop-zone" for="csv_file">
+                <span class="upload-icon d-block" aria-hidden="true">
                     <i class="bi bi-file-earmark-arrow-up"></i>
-                </div>
-                <h6 class="fw-bold" style="color:#0D7377;">Click to browse or drag & drop your file here</h6>
-                <p class="text-muted mb-0" style="font-size:0.85rem;">Must be a standard .csv format</p>
-                <input type="file" id="csv_file" name="csv_file" accept=".csv" style="display:none;" onchange="showFileName(this)">
-            </div>
+                </span>
+                <span class="d-block fw-bold mb-2" style="color:#0D7377;">Click to browse or drag & drop your file here</span>
+                <span class="d-block text-muted mb-0" style="font-size:0.85rem;">Must be a standard .csv format</span>
+            </label>
+            <input type="file" id="csv_file" name="csv_file" accept=".csv" class="visually-hidden" onchange="showFileName(this)">
 
             <div id="file-name" class="text-center fw-semibold mb-4" style="font-size:0.9rem; color:#0D7377; display:none; padding:10px; background:#F4FBFC; border-radius:8px;">
                 <i class="bi bi-check-circle-fill me-2"></i><span id="file-name-text"></span> selected ready for processing

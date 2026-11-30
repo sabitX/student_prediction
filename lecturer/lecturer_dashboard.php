@@ -209,6 +209,7 @@ foreach ($my_subjects as $sub) {
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'Lecturer Dashboard';
+$page_h1_shown = true;  // the page header shows the <h1>
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         body {
@@ -238,17 +239,13 @@ $page_styles     = <<<'CSS'
         .stat-card { background: white; border-radius: 12px; padding: 20px; box-shadow: var(--spts-card-shadow); border: 1px solid var(--spts-card-border); display: flex; flex-direction: column; justify-content: center; height: 100%; position: relative; overflow: hidden; }
         .stat-card h3 { font-size: 1.8rem; font-weight: 700; margin: 0 0 4px; line-height: 1; }
         .stat-card p { font-size: 0.8rem; font-weight: 600; color: #1A3A5C; margin: 0; text-transform: uppercase; }
-        .stat-card small { font-size: 0.75rem; color: #94A3B8; }
+        .stat-card small { font-size: 0.75rem; color: #64748B; }
 
         .border-blue { border-left: 5px solid #3B82F6; }
         .border-green { border-left: 5px solid #10B981; }
         .border-yellow { border-left: 5px solid #F59E0B; }
         .border-red { border-left: 5px solid #EF4444; }
 
-        .text-blue { color: #3B82F6; }
-        .text-green { color: #10B981; }
-        .text-yellow { color: #F59E0B; }
-        .text-red { color: #EF4444; }
 
         /* Dashboard Cards */
         .dashboard-card { background: white; border-radius: 16px; padding: 28px; box-shadow: var(--spts-card-shadow); border: 1px solid var(--spts-card-border); margin-bottom: 24px; }
@@ -277,7 +274,7 @@ require '../includes/page_start.php';
 
         <div class="page-header">
             <div>
-                <h2>Lecturer Overview</h2>
+                <h1>Lecturer Overview</h1>
                 <p>Welcome back, <?php echo h($full_name); ?>. Monitor student standing and session requests.</p>
             </div>
             <form method="GET" class="intake-filter" role="search" aria-label="Intake">
