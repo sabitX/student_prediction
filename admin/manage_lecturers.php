@@ -307,7 +307,7 @@ require '../includes/page_start.php';
                             <td class="ps-4 text-muted" style="font-size:0.8rem;"><?php echo $i++; ?></td>
                             <td>
                                 <strong class="text-dark d-block"><?php echo h($row['full_name']); ?>
-                                    <?php if ($row['role'] === 'admin'): ?><span class="badge bg-dark ms-1" style="font-size:0.65rem;">Administrator</span><?php endif; ?>
+                                    <?php if ($row['role'] === 'admin'): ?><span class="badge bg-dark ms-1" style="font-size:0.72rem;">Administrator</span><?php endif; ?>
                                 </strong>
                                 <span class="text-muted" style="font-size:0.75rem;"><i class="bi bi-envelope me-1"></i><?php echo h($row['email']); ?></span>
                             </td>
