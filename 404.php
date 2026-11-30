@@ -25,7 +25,7 @@ http_response_code(404);
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="<?php echo htmlspecialchars($base); ?>/assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="<?php echo htmlspecialchars($base); ?>/assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="<?php echo htmlspecialchars($base); ?>/assets/css/app.css?v=17" rel="stylesheet">
+    <link href="<?php echo htmlspecialchars($base); ?>/assets/css/app.css?v=18" rel="stylesheet">
     <link rel="icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="<?php echo htmlspecialchars($base); ?>/assets/images/apple-touch-icon.png">

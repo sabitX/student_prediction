@@ -98,6 +98,10 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
         transition: transform 0.2s ease;
         box-shadow: 4px 0 24px rgba(0,0,0,0.25);
     }
+    /* Open menu: the page behind stays still, and scrolling the menu to
+       its end doesn't carry on into the page. */
+    body.sidebar-open { overflow: hidden; }
+    .layout-wrapper > .sidebar { overscroll-behavior: contain; }
     body.sidebar-open .sidebar-backdrop {
         display: block;
         position: fixed;
@@ -194,6 +198,14 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
 .add-form-grid > button[type="submit"] { grid-column: 1 / -1; justify-self: end; width: auto !important; padding-left: 28px; padding-right: 28px; }
 @media (max-width: 575.98px) {
     .add-form-grid > button[type="submit"] { justify-self: stretch; width: 100% !important; }
+}
+
+/* Sidebar height: 100vh on phones includes the browser's toolbars, which
+   hid the bottom of the menu (Logout, current intakes); dvh is the
+   visible height. (.layout-wrapper prefix: page_start.php's own rule
+   comes later.) */
+@supports (height: 100dvh) {
+    .layout-wrapper > .sidebar { height: calc(100dvh - 60px); }
 }
 
 /* ── Phones and tablets (same breakpoint as the slide-out sidebar) ─── */
@@ -469,7 +481,10 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
    .container, which would flatten the footer's grey hierarchy. */
 .site-footer {
     position: relative;
-    z-index: 100;              /* above the fixed watermark */
+    /* Above the fixed watermark (z 99, earlier in the page) but below
+       .layout-wrapper (z 100): at 100 the footer, coming later, painted
+       over the open phone menu and its dimmed backdrop. */
+    z-index: 99;
     width: 100%;
     flex-shrink: 0;
     background: #E6E8E2;
