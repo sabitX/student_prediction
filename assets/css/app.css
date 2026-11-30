@@ -393,3 +393,17 @@ button.is-submitting { opacity: 0.7; cursor: progress; }
 [data-bs-theme="dark"] .level-tab:hover { background: rgba(60,200,205,0.15); }
 [data-bs-theme="dark"] .level-tab.active { background: #0D7377; border-color: #3CC8CD; color: #FFFFFF !important; }
 [data-bs-theme="dark"] .level-tab.active small { color: #D5F0EF !important; }
+
+/* ── Progress card: subjects per semester (includes/progress.php) ──── */
+.progress-subjects-title { font-size: 0.95rem; font-weight: 700; color: #1A3A5C; margin: 24px 0 10px; }
+.progress-semester { border: 1px solid #E2E8F0; border-radius: 10px; margin-bottom: 8px; background: #FFFFFF; }
+.progress-semester > summary { cursor: pointer; padding: 10px 14px; list-style-position: inside; color: #1A3A5C; }
+.progress-semester > summary:focus-visible { outline: 2px solid #0D7377; outline-offset: 2px; border-radius: 10px; }
+.progress-semester-meta { margin-left: 8px; font-size: 0.8rem; color: #55606B; }
+.progress-semester[open] > summary { border-bottom: 1px solid #EEF1F4; }
+.progress-semester .table-responsive { padding: 4px 14px 10px; }
+[data-bs-theme="dark"] .progress-subjects-title,
+[data-bs-theme="dark"] .progress-semester > summary { color: #E2E8F0; }
+[data-bs-theme="dark"] .progress-semester { background: #17212F; border-color: #334155; }
+[data-bs-theme="dark"] .progress-semester[open] > summary { border-color: #263447; }
+[data-bs-theme="dark"] .progress-semester-meta { color: #A8B3C2 !important; }

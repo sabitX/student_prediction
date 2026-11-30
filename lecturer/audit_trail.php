@@ -61,7 +61,7 @@ require '../includes/page_start.php';
         <div class="page-header">
             <div>
                 <h2>Audit Trail</h2>
-                <p>A record of your recent mark entries and data changes.</p>
+                <p>A record of your recent mark entries and data changes. Entries are kept for the current month, then archived by the administrators.</p>
             </div>
             <div class="badge-semester">
                 <i class="bi bi-calendar3"></i> <?php echo $active_semester; ?>

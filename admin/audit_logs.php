@@ -54,7 +54,7 @@ require '../includes/page_start.php';
         <div class="page-header">
             <div>
                 <h2><i class="bi bi-clock-history me-2"></i>Audit Log</h2>
-                <p>Every mark change (with old → new values) and every administrator action. Showing the latest <?php echo count($logs); ?> matching entries (max 500).</p>
+                <p>Every mark change (with old → new values) and every administrator action. Showing the latest <?php echo count($logs); ?> matching entries (max 500).<br><span class="small"><i class="bi bi-archive me-1"></i>Kept for the current month. When a month ends, its entries are emailed to the administrators as a PDF and then removed.</span></p>
             </div>
         </div>
 

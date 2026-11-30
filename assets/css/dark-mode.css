@@ -267,3 +267,61 @@
 [data-bs-theme="dark"] :not(.bi)[style*="color: #1A3A5C" i]:not([style*="background"]) {
     color: #E2E8F0 !important;
 }
+
+/* ── Tinted boxes written inline (alerts, notes, badges) ─────────────
+   Pages tint small boxes with an inline background (e.g. the yellow
+   "Header Row Required" note on CSV Upload). In dark mode the blanket
+   text rule above turns their contents light, so each light tint gets a
+   dark one of the same hue, with light text of that hue. */
+[data-bs-theme="dark"] [style*="background:#FFFBEB" i],
+[data-bs-theme="dark"] [style*="background: #FFFBEB" i],
+[data-bs-theme="dark"] [style*="background:#FEF3C7" i],
+[data-bs-theme="dark"] [style*="background: #FEF3C7" i],
+[data-bs-theme="dark"] [style*="background:#FBF0DC" i],
+[data-bs-theme="dark"] [style*="background: #FBF0DC" i] {
+    background: #2A2110 !important;
+    border-color: #5C4515 !important;
+    color: #F3D08A !important;
+}
+[data-bs-theme="dark"] [style*="background:#FEF2F2" i],
+[data-bs-theme="dark"] [style*="background: #FEF2F2" i],
+[data-bs-theme="dark"] [style*="background:#FEE2E2" i],
+[data-bs-theme="dark"] [style*="background: #FEE2E2" i],
+[data-bs-theme="dark"] [style*="background:#F9E5E5" i],
+[data-bs-theme="dark"] [style*="background: #F9E5E5" i] {
+    background: #2A1215 !important;
+    border-color: #7F1D1D !important;
+    color: #FECACA !important;
+}
+[data-bs-theme="dark"] [style*="background:#F0FDF4" i],
+[data-bs-theme="dark"] [style*="background: #F0FDF4" i],
+[data-bs-theme="dark"] [style*="background:#ECFDF5" i],
+[data-bs-theme="dark"] [style*="background: #ECFDF5" i],
+[data-bs-theme="dark"] [style*="background:#D1FAE5" i],
+[data-bs-theme="dark"] [style*="background: #D1FAE5" i] {
+    background: #0F2A1D !important;
+    border-color: #166534 !important;
+    color: #BBF7D0 !important;
+}
+[data-bs-theme="dark"] [style*="background:#EAF4FB" i],
+[data-bs-theme="dark"] [style*="background: #EAF4FB" i],
+[data-bs-theme="dark"] [style*="background:#E0F2FE" i],
+[data-bs-theme="dark"] [style*="background: #E0F2FE" i],
+[data-bs-theme="dark"] [style*="background:#EFF6FF" i],
+[data-bs-theme="dark"] [style*="background: #EFF6FF" i] {
+    background: #102A43 !important;
+    border-color: #1E4F7A !important;
+    color: #BAE6FD !important;
+}
+[data-bs-theme="dark"] [style*="background:#F0F9F9" i],
+[data-bs-theme="dark"] [style*="background: #F0F9F9" i],
+[data-bs-theme="dark"] [style*="background:#EAF7F8" i],
+[data-bs-theme="dark"] [style*="background: #EAF7F8" i],
+[data-bs-theme="dark"] [style*="background:#F4FBFC" i],
+[data-bs-theme="dark"] [style*="background: #F4FBFC" i],
+[data-bs-theme="dark"] [style*="background:#EEF6F6" i],
+[data-bs-theme="dark"] [style*="background: #EEF6F6" i] {
+    background: #0E2A2C !important;
+    border-color: #1E5457 !important;
+    color: #A5E4E6 !important;
+}

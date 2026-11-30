@@ -133,15 +133,32 @@ if (isset($_GET['deleted'])) $success = "Lecturer deleted. Their audit history, 
 
 redirect_after_success($success, $error, ['issued' => $issued]);
 
-// ── SECURE QUERY: Fetch staff (lecturers and administrators) ───────────
-$lecturers_query = "SELECT u.*, GROUP_CONCAT(s.subject_name SEPARATOR ', ') as subjects
-                    FROM users u
-                    LEFT JOIN lecturer_subjects ls ON ls.user_id = u.id AND ls.semester_id IN (" . active_semester_id_list($conn) . ")
-                    LEFT JOIN subjects s ON s.id = ls.subject_id
-                    WHERE u.role IN ('lecturer', 'admin')
-                    GROUP BY u.id
-                    ORDER BY u.role DESC, u.full_name";
-$lecturers = mysqli_query($conn, $lecturers_query);
+// ── SECURE QUERY: staff, and who teaches what in each level's intake ────
+// Tabs: Diploma, Bachelor, Postgraduate list the lecturers teaching in that
+// level's current intake, with their subjects there. Others: administrators
+// and lecturers with no subject this term.
+$staff = mysqli_fetch_all(mysqli_query($conn, "SELECT * FROM users WHERE role IN ('lecturer', 'admin') ORDER BY role DESC, full_name"), MYSQLI_ASSOC);
+$assign = [];   // user id => level => ["CODE Name", ...]
+$rows = mysqli_query($conn, "SELECT ls.user_id, sem.level_group, sub.subject_code, sub.subject_name
+                             FROM lecturer_subjects ls
+                             JOIN semesters sem ON sem.id = ls.semester_id
+                             JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
+                             WHERE ls.user_id IS NOT NULL AND ls.semester_id IN (" . active_semester_id_list($conn) . ")
+                             ORDER BY sub.subject_code");
+while ($r = mysqli_fetch_assoc($rows)) {
+    $assign[(int)$r['user_id']][$r['level_group']][] = ['code' => $r['subject_code'], 'name' => $r['subject_name']];
+}
+$tabs = LEVEL_GROUPS + ['Others' => 'Others'];
+$tab  = is_string($_GET['level'] ?? null) && isset($tabs[$_GET['level']]) ? $_GET['level'] : 'Diploma';
+$in_tab = function (array $u, $key) use ($assign) {
+    $mine = $assign[(int)$u['id']] ?? [];
+    return $key === 'Others' ? ($u['role'] === 'admin' || !$mine) : isset($mine[$key]);
+};
+$tab_counts = [];
+foreach (array_keys($tabs) as $key) {
+    $tab_counts[$key] = count(array_filter($staff, fn($u) => $in_tab($u, $key)));
+}
+$lecturers = array_values(array_filter($staff, fn($u) => $in_tab($u, $tab)));
 ?>
 <?php
 // Shared head, topbar and sidebar (includes/page_start.php); only this
@@ -153,6 +170,11 @@ $page_styles     = <<<'CSS'
             position: relative;
             z-index: 100; /* Ensure form sits above watermark */
         }
+        .staff-level { display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #0D7377; }
+        .staff-subjects { list-style: none; margin: 2px 0 0; padding: 0; font-size: 0.84rem; color: #334155; line-height: 1.5; }
+        .staff-also { display: block; font-size: 0.78rem; color: #55606B; margin-top: 2px; }
+        [data-bs-theme="dark"] .staff-level { color: #5FD4D8 !important; }
+        [data-bs-theme="dark"] .staff-also { color: #A8B3C2 !important; }
 
         /* ── Dashboard Cards & Forms (Softened Edges) ───────────────────── */
         .dashboard-card {
@@ -278,7 +300,7 @@ require '../includes/page_start.php';
             <div class="dashboard-card p-0 overflow-hidden">
                 <div class="p-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-3">
                     <div class="card-header-title mb-0">
-                        <i class="bi bi-people text-primary"></i>Department Staff
+                        <i class="bi bi-people text-primary"></i><?php echo $tab === 'Others' ? 'Administrators and unassigned lecturers' : h(level_label($tab)) . ' lecturers'; ?>
                     </div>
                     <div style="width: 240px;">
                         <div class="input-group">
@@ -288,20 +310,30 @@ require '../includes/page_start.php';
                     </div>
                 </div>
 
-                <?php if (mysqli_num_rows($lecturers) > 0): ?>
+                <nav class="level-tabs px-4 pt-3 mb-0" aria-label="Level">
+                    <?php foreach ($tabs as $key => $label): ?>
+                        <a href="?level=<?php echo urlencode($key); ?>" class="level-tab text-decoration-none<?php echo $key === $tab ? ' active' : ''; ?>"
+                           <?php echo $key === $tab ? 'aria-current="page"' : ''; ?>>
+                            <?php echo h($label); ?>
+                            <small class="text-level"><?php echo $tab_counts[$key]; ?> staff<?php if ($key !== 'Others' && ($sem = active_semester_for_level($conn, $key))): ?> · <?php echo h($sem['semester_name']); ?><?php endif; ?></small>
+                        </a>
+                    <?php endforeach; ?>
+                </nav>
+
+                <?php if ($lecturers): ?>
                 <div class="table-responsive">
                 <table class="table table-hover mb-0" id="lecturerTable">
                     <thead class="table-custom-header">
                         <tr>
                             <th class="ps-4">#</th>
                             <th>Faculty Profile</th>
-                            <th>Assigned Subjects</th>
+                            <th><?php echo $tab === 'Others' ? 'Assigned Subjects' : 'Level → Subjects'; ?></th>
                             <th>Created</th>
                             <th class="text-center pe-4" style="min-width: 170px;">Action</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php $i = 1; while ($row = mysqli_fetch_assoc($lecturers)): ?>
+                        <?php $i = 1; foreach ($lecturers as $row): $mine = $assign[(int)$row['id']] ?? []; ?>
                         <tr>
                             <td class="ps-4 text-muted" style="font-size:0.8rem;"><?php echo $i++; ?></td>
                             <td>
@@ -311,12 +343,20 @@ require '../includes/page_start.php';
                                 <span class="text-muted" style="font-size:0.75rem;"><i class="bi bi-envelope me-1"></i><?php echo h($row['email']); ?></span>
                             </td>
                             <td>
-                                <?php if ($row['subjects']): ?>
-                                    <span style="font-size:0.82rem; color:#475569; line-height:1.4; display:block;">
-                                        <?php echo h($row['subjects']); ?>
-                                    </span>
+                                <?php if ($tab !== 'Others' && isset($mine[$tab])): ?>
+                                    <span class="staff-level"><?php echo h(level_label($tab)); ?></span>
+                                    <ul class="staff-subjects">
+                                        <?php foreach ($mine[$tab] as $s): ?>
+                                            <li><strong><?php echo h($s['code']); ?></strong> <?php echo h($s['name']); ?></li>
+                                        <?php endforeach; ?>
+                                    </ul>
+                                    <?php $others = array_diff(array_keys($mine), [$tab]); if ($others): ?>
+                                        <span class="staff-also">Also teaches: <?php echo h(implode(', ', array_map(fn($lv) => level_label($lv) . ' (' . count($mine[$lv]) . ')', $others))); ?></span>
+                                    <?php endif; ?>
+                                <?php elseif ($row['role'] === 'admin'): ?>
+                                    <span class="staff-also">Administrator</span>
                                 <?php else: ?>
-                                    <span class="text-muted" style="font-size:0.8rem; font-style:italic;">None assigned</span>
+                                    <span class="staff-also">No subjects in a current intake</span>
                                 <?php endif; ?>
                             </td>
                             <td>
@@ -349,7 +389,7 @@ require '../includes/page_start.php';
                                 <?php endif; ?>
                             </td>
                         </tr>
-                        <?php endwhile; ?>
+                        <?php endforeach; ?>
                     </tbody>
                 </table>
                 </div>

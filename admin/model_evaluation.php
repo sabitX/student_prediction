@@ -26,7 +26,9 @@ $page_styles = <<<'CSS'
         .metric .v { font-size: 1.5rem; font-weight: 800; color: #1A3A5C; line-height: 1.1; }
         .metric .l { font-size: 0.75rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
         .metric .d { font-size: 0.72rem; color: #64748B; margin-top: 4px; }
+        [data-bs-theme="dark"] .metric { background: #16202E; border: 1px solid #263447; }
         [data-bs-theme="dark"] .metric .v { color: #E2E8F0; }
+        [data-bs-theme="dark"] .metric .l, [data-bs-theme="dark"] .metric .d { color: #A8B3C2 !important; }
         .confusion td, .confusion th { text-align: center; font-size: 0.85rem; padding: 8px !important; }
 CSS;
 require '../includes/page_start.php';

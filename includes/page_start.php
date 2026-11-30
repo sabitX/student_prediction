@@ -43,8 +43,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=12" rel="stylesheet">
-    <link href="../assets/css/app.css?v=9" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
+    <link href="../assets/css/app.css?v=10" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">

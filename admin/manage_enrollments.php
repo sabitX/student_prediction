@@ -30,14 +30,17 @@ if (!$valid_subject) {
 // ── Save the enrolment list for one subject in the active semester ─────
 // Students with marks already recorded this semester can't be removed,
 // so a lecturer's work is never hidden by accident.
-if (isset($_POST['save_enrolments'])) {
+// "Enrol all" (enrol_all) enrols every student of this level, on every page
+// of the list, and removes nobody: all of them count as shown and ticked.
+$enrol_all = isset($_POST['enrol_all']);
+if (isset($_POST['save_enrolments']) || $enrol_all) {
     if (!csrf_verify()) {
         $error = "Your session expired or the request could not be verified. Please try again.";
     } elseif (!$semester_id) {
         $error = "Activate a semester first (Semesters page).";
     } elseif (!$subject_id) {
         $error = "Choose a valid subject.";
-    } elseif (!isset($_POST['shown'])) {
+    } elseif (!$enrol_all && !isset($_POST['shown'])) {
         // Pages from before the list was paged don't say which students they
         // showed; saving one could un-enrol everyone else. Reload instead.
         $error = "This page was out of date. Please make your changes again.";
@@ -45,8 +48,13 @@ if (isset($_POST['save_enrolments'])) {
         // The list is paged and searchable, so only the students that were on
         // screen ("shown") are changed. A student on another page is neither
         // enrolled nor removed just because their box wasn't in this form.
-        $shown  = array_map('intval', (array)$_POST['shown']);
-        $wanted = array_intersect(array_map('intval', (array)($_POST['students'] ?? [])), $shown);
+        if ($enrol_all) {
+            $level_ids = mysqli_query($conn, "SELECT s.id FROM students s JOIN courses c ON c.id = s.course_id WHERE " . level_group_where($intake));
+            $shown = $wanted = array_map('intval', array_column(mysqli_fetch_all($level_ids, MYSQLI_ASSOC), 'id'));
+        } else {
+            $shown  = array_map('intval', (array)$_POST['shown']);
+            $wanted = array_intersect(array_map('intval', (array)($_POST['students'] ?? [])), $shown);
+        }
 
         $stmt = mysqli_prepare($conn, "SELECT student_id FROM student_enrollments WHERE subject_id = ? AND semester_id = ?");
         mysqli_stmt_bind_param($stmt, "ii", $subject_id, $semester_id);
@@ -211,11 +219,16 @@ $page_scripts = <<<'JS'
         const q = search.value.toLowerCase();
         rows().forEach(r => { r.style.display = r.textContent.toLowerCase().includes(q) ? '' : 'none'; });
     });
+    // Header checkbox: tick or untick every student shown (locked rows stay).
+    document.getElementById('toggleShown').addEventListener('change', function () {
+        const on = this.checked;
+        rows().forEach(r => { const c = r.querySelector('input[type=checkbox]'); if (r.style.display !== 'none' && !c.disabled) c.checked = on; });
+    });
     document.getElementById('selectVisible').addEventListener('click', () => {
-        rows().forEach(r => { if (r.style.display !== 'none') r.querySelector('input').checked = true; });
+        rows().forEach(r => { if (r.style.display !== 'none') { const c = r.querySelector('input[type=checkbox]'); if (!c.disabled) c.checked = true; } });
     });
     document.getElementById('clearVisible').addEventListener('click', () => {
-        rows().forEach(r => { const c = r.querySelector('input'); if (r.style.display !== 'none' && !c.disabled) c.checked = false; });
+        rows().forEach(r => { const c = r.querySelector('input[type=checkbox]'); if (r.style.display !== 'none' && !c.disabled) c.checked = false; });
     });
 })();
 </script>
@@ -284,12 +297,16 @@ require '../includes/page_start.php';
                 <div class="d-flex flex-wrap gap-2 mb-3">
                     <button type="button" id="selectVisible" class="btn btn-sm btn-outline-secondary">Select shown</button>
                     <button type="button" id="clearVisible" class="btn btn-sm btn-outline-secondary">Clear shown</button>
-                    <button type="submit" name="save_enrolments" class="btn btn-sm btn-primary-custom ms-auto">Save Enrolments</button>
+                    <button type="submit" name="enrol_all" value="1" class="btn btn-sm btn-outline-primary ms-auto" formnovalidate
+                            onclick="return confirm(<?php echo h(json_encode('Enrol all ' . $all_students . ' ' . level_label($intake) . ' students in this subject for ' . ($semester['semester_name'] ?? '') . '? Nobody is removed.')); ?>);">
+                        <i class="bi bi-check2-all me-1"></i>Enrol all <?php echo (int)$all_students; ?> <?php echo h(level_label($intake)); ?> students
+                    </button>
+                    <button type="submit" name="save_enrolments" class="btn btn-sm btn-primary-custom">Save Enrolments</button>
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0" id="enrolTable">
                         <thead class="table-custom-header">
-                            <tr><th style="width:50px;">Enrol</th><th>Student ID</th><th>Name</th><th>Level / Programme</th></tr>
+                            <tr><th style="width:50px;"><input type="checkbox" class="form-check-input" id="toggleShown" title="Select all shown" aria-label="Select all students shown"> Enrol</th><th>Student ID</th><th>Name</th><th>Level / Programme</th></tr>
                         </thead>
                         <tbody>
                         <?php foreach ($students as $st): ?>

@@ -25,6 +25,16 @@ require '../includes/obe.php';
 
 $active_ids = active_semester_id_list($conn);   // ints, for IN (...)
 
+// ── Intake filter (header): every level's current intake by default, or
+// one semester (intake) picked from the list, current or earlier. ────────
+$all_semesters = mysqli_fetch_all(mysqli_query($conn, "SELECT id, semester_name, level_group, is_active FROM semesters
+    ORDER BY FIELD(level_group, 'Diploma', 'Bachelor', 'Postgraduate'), is_active DESC, start_date DESC"), MYSQLI_ASSOC);
+$chosen = null;
+foreach ($all_semesters as $sem) {
+    if ((int)$sem['id'] === (int)($_GET['intake'] ?? 0)) $chosen = $sem;
+}
+$scope_ids = $chosen ? (string)(int)$chosen['id'] : $active_ids;   // ints, for IN (...)
+
 // ── SECURE POST: CQI ACTION for a CLO that missed its target ───────────────
 // obe_save_cqi() checks the CLO belongs to one of this lecturer's subjects
 // in that semester and recalculates the attainment itself. The semester
@@ -61,7 +71,7 @@ $stmt_stats = mysqli_prepare($conn,
             SUM(pr.result_status = 'Fail')      AS fail
      FROM lecturer_subjects ls
      JOIN subjects sub ON sub.id = ls.subject_id AND sub.is_archived = 0
-     JOIN student_enrollments e ON e.subject_id = ls.subject_id AND e.semester_id = ls.semester_id AND e.semester_id IN ($active_ids)
+     JOIN student_enrollments e ON e.subject_id = ls.subject_id AND e.semester_id = ls.semester_id AND e.semester_id IN ($scope_ids)
      LEFT JOIN predictions pr ON pr.student_id = e.student_id AND pr.subject_id = e.subject_id AND pr.semester_id = e.semester_id
      WHERE ls.user_id = ?");
 mysqli_stmt_bind_param($stmt_stats, "i", $user_id);
@@ -161,10 +171,29 @@ if ((isset($_POST['ew_notify']) || isset($_POST['ew_notify_all'])) && csrf_verif
     exit();
 }
 $ew_unsent = count(array_filter($roster, 'ew_needs_notice'));
+// The list shown follows the intake filter (emailing above always checks
+// the full current list). Early warnings only exist for current intakes.
+if ($chosen) {
+    $roster = array_values(array_filter($roster, fn($ew) => (int)$ew['semester_id'] === (int)$chosen['id']));
+    $ew_unsent = count(array_filter($roster, 'ew_needs_notice'));
+}
 
 // ── CLO attainment per class this semester, with CQI flags ─────────────────
 // Classes with students only: a class nobody is enrolled in has nothing to show.
-$my_subjects = lecturer_classes($conn, (int)$user_id, true);
+if ($chosen) {
+    // Any semester, current or earlier: this lecturer's classes in it.
+    $stmt = mysqli_prepare($conn, "SELECT sub.id AS subject_id, sub.subject_code, sub.subject_name, sem.id AS semester_id, sem.semester_name, sem.level_group,
+                                          (SELECT COUNT(*) FROM student_enrollments e WHERE e.subject_id = sub.id AND e.semester_id = sem.id) AS students
+                                   FROM lecturer_subjects ls JOIN subjects sub ON sub.id = ls.subject_id JOIN semesters sem ON sem.id = ls.semester_id
+                                   WHERE ls.user_id = ? AND ls.semester_id = ? ORDER BY sub.subject_code");
+    $chosen_id = (int)$chosen['id'];
+    mysqli_stmt_bind_param($stmt, "ii", $user_id, $chosen_id);
+    mysqli_stmt_execute($stmt);
+    $my_subjects = array_values(array_filter(mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC), fn($c) => $c['students'] > 0));
+    mysqli_stmt_close($stmt);
+} else {
+    $my_subjects = lecturer_classes($conn, (int)$user_id, true);
+}
 foreach ($my_subjects as &$sub) {
     $sub['clos'] = obe_cohort_clo($conn, $sub['subject_id'], $sub['semester_id']);
 }
@@ -200,6 +229,10 @@ $page_styles     = <<<'CSS'
         .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
 
         .badge-semester { background: #0D7377; color: white; padding: 8px 16px; border-radius: 6px; font-weight: 600; font-size: 0.85rem; display: flex; align-items: center; gap: 8px; }
+        .intake-filter { display: flex; align-items: center; gap: 8px; }
+        .intake-filter label { color: #0D7377; font-size: 1.05rem; margin: 0; }
+        .intake-filter .form-select { min-width: 230px; border-color: #0D7377; font-weight: 600; color: #1A3A5C; }
+        [data-bs-theme="dark"] .intake-filter label { color: #5FD4D8 !important; }
 
         /* Stat Cards */
         .stat-card { background: white; border-radius: 12px; padding: 20px; box-shadow: var(--spts-card-shadow); border: 1px solid var(--spts-card-border); display: flex; flex-direction: column; justify-content: center; height: 100%; position: relative; overflow: hidden; }
@@ -247,10 +280,34 @@ require '../includes/page_start.php';
                 <h2>Lecturer Overview</h2>
                 <p>Welcome back, <?php echo h($full_name); ?>. Monitor student standing and session requests.</p>
             </div>
-            <div class="badge-semester">
-                <i class="bi bi-calendar3"></i> <?php echo $active_semester; ?>
-            </div>
+            <form method="GET" class="intake-filter" role="search" aria-label="Intake">
+                <label for="intakeFilter"><i class="bi bi-calendar3"></i><span class="visually-hidden">Intake</span></label>
+                <select name="intake" id="intakeFilter" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All current intakes</option>
+                    <?php $open_group = null; foreach ($all_semesters as $sem): ?>
+                        <?php if ($sem['level_group'] !== $open_group): ?>
+                            <?php echo $open_group !== null ? '</optgroup>' : ''; $open_group = $sem['level_group']; ?>
+                            <optgroup label="<?php echo h(level_label($sem['level_group'])); ?>">
+                        <?php endif; ?>
+                        <option value="<?php echo (int)$sem['id']; ?>" <?php echo $chosen && (int)$chosen['id'] === (int)$sem['id'] ? 'selected' : ''; ?>>
+                            <?php echo h(semester_label($sem) . ($sem['is_active'] ? ' (current)' : '')); ?>
+                        </option>
+                    <?php endforeach; echo $open_group !== null ? '</optgroup>' : ''; ?>
+                </select>
+                <noscript><button type="submit" class="btn btn-sm btn-primary-custom">Show</button></noscript>
+            </form>
         </div>
+
+        <?php if ($total_students === 0): ?>
+            <div class="alert alert-bad py-3 mb-4 d-flex align-items-center gap-2" role="status">
+                <i class="bi bi-inbox fs-5"></i>
+                <div><strong>No data. Please request admin.</strong>
+                    <span class="d-block small"><?php echo $chosen
+                        ? 'You have no enrolled students in ' . h(semester_label($chosen)) . '.'
+                        : 'You have no enrolled students in any current intake.'; ?>
+                    The admin office assigns subjects and enrols students — use <a href="contact_admin.php">Contact Admin</a>.</span></div>
+            </div>
+        <?php endif; ?>
 
         <!-- Stat Cards -->
         <div class="row g-4 mb-4">
@@ -258,7 +315,7 @@ require '../includes/page_start.php';
                 <div class="stat-card border-blue">
                     <h3 class="text-blue"><?php echo $total_students; ?></h3>
                     <p>Total Students</p>
-                    <small>enrolled in your current classes</small>
+                    <small><?php echo $chosen ? 'enrolled in ' . h(semester_label($chosen)) : 'enrolled in your current classes'; ?></small>
                 </div>
             </div>
             <div class="col-md-3">
@@ -430,7 +487,7 @@ require '../includes/page_start.php';
                                     <i class="bi bi-check2-circle"></i> Logged <?php echo date('d M', strtotime($clo['cqi']['updated_at'])); ?>
                                 </span>
                             <?php endif; ?>
-                            <?php if ($clo['pct'] !== null && ($clo['cqi_required'] || $clo['cqi'])): ?>
+                            <?php if ($clo['pct'] !== null && ($clo['cqi_required'] || $clo['cqi']) && active_semester_by_id($conn, $sub['semester_id'])): // CQI is recorded for current intakes only ?>
                             <button type="button" class="btn btn-action btn-complete" data-bs-toggle="modal" data-bs-target="#cqiModal"
                                     data-clo="<?php echo (int)$clo['id']; ?>" data-semester="<?php echo (int)$sub['semester_id']; ?>"
                                     data-title="<?php echo h(class_label($sub) . ' ' . $clo['clo_code'] . ' — ' . number_format($clo['pct'], 0) . '% attained (KPI ' . number_format($clo['kpi'], 0) . '%)'); ?>"

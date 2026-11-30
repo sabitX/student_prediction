@@ -242,11 +242,46 @@ require '../includes/pagination.php';
 // A student's subjects this term are in their own level's current intake.
 $active_ids = active_semester_id_list($conn);   // ints, for IN (...)
 $list   = list_params();
-$filter = "FROM students s JOIN users u ON s.user_id = u.id JOIN courses c ON c.id = s.course_id";
+
+// Level tabs: Diploma, Bachelor, Postgraduate (from the programme), and
+// Others: student accounts with no student profile yet, so no level.
+$tabs = LEVEL_GROUPS + ['Others' => 'Others'];
+$tab  = is_string($_GET['level'] ?? null) && isset($tabs[$_GET['level']]) ? $_GET['level'] : 'Diploma';
+$tab_counts = [];
+foreach (array_keys(LEVEL_GROUPS) as $lv) {
+    $tab_counts[$lv] = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM students s JOIN courses c ON c.id = s.course_id WHERE " . level_group_where($lv)))[0];
+}
+$no_profile = mysqli_fetch_all(mysqli_query($conn, "SELECT u.id, u.full_name, u.email, u.created_at FROM users u
+                                                     LEFT JOIN students s ON s.user_id = u.id
+                                                     WHERE u.role = 'student' AND s.id IS NULL ORDER BY u.full_name"), MYSQLI_ASSOC);
+$tab_counts['Others'] = count($no_profile);
+
+// Level → Subject → Lecturer: the subjects running in this level's current
+// intake, who teaches each, and how many of the level's students take it.
+$tab_semester = $tab !== 'Others' ? active_semester_for_level($conn, $tab) : null;
+$structure = [];
+if ($tab_semester) {
+    $stmt = mysqli_prepare($conn, "SELECT sub.subject_code, sub.subject_name, COALESCE(lu.full_name, ls.former_lecturer_name) AS lecturer,
+                                          (SELECT COUNT(*) FROM student_enrollments e WHERE e.subject_id = sub.id AND e.semester_id = ?) AS enrolled
+                                   FROM subjects sub
+                                   LEFT JOIN lecturer_subjects ls ON ls.subject_id = sub.id AND ls.semester_id = ?
+                                   LEFT JOIN users lu ON lu.id = ls.user_id
+                                   WHERE sub.is_archived = 0
+                                     AND (ls.subject_id IS NOT NULL OR EXISTS (SELECT 1 FROM student_enrollments e2 WHERE e2.subject_id = sub.id AND e2.semester_id = ?))
+                                   ORDER BY sub.subject_code");
+    $tab_sem_id = $tab_semester['id'];
+    mysqli_stmt_bind_param($stmt, "iii", $tab_sem_id, $tab_sem_id, $tab_sem_id);
+    mysqli_stmt_execute($stmt);
+    $structure = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+    mysqli_stmt_close($stmt);
+}
+
+$filter = "FROM students s JOIN users u ON s.user_id = u.id JOIN courses c ON c.id = s.course_id WHERE "
+        . ($tab === 'Others' ? '0' : level_group_where($tab));
 $types  = '';
 $params = [];
 if ($list['q'] !== '') {
-    $filter .= " WHERE (u.full_name LIKE ? OR s.student_id LIKE ? OR u.email LIKE ?)";
+    $filter .= " AND (u.full_name LIKE ? OR s.student_id LIKE ? OR u.email LIKE ?)";
     $types   = 'sss';
     $params  = array_fill(0, 3, like_pattern($list['q']));
 }
@@ -347,6 +382,63 @@ require '../includes/page_start.php';
         </div>
     <?php endif; ?>
 
+    <nav class="level-tabs" aria-label="Level">
+        <?php foreach ($tabs as $key => $label): ?>
+            <a href="?level=<?php echo urlencode($key); ?>" class="level-tab text-decoration-none<?php echo $key === $tab ? ' active' : ''; ?>"
+               <?php echo $key === $tab ? 'aria-current="page"' : ''; ?>>
+                <?php echo h($label); ?>
+                <small class="text-level"><?php echo $tab_counts[$key]; ?> student<?php echo $tab_counts[$key] == 1 ? '' : 's'; ?></small>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+
+    <?php if ($tab === 'Others'): ?>
+    <div class="dashboard-card mb-4" style="height:auto;">
+        <div class="card-header-title"><i class="bi bi-person-exclamation"></i>Student accounts without a profile</div>
+        <p class="text-muted small">These accounts have no Student ID or programme, so they have no level and can't be enrolled. Delete them, or ask the student to send an account request with their Student ID.</p>
+        <?php if ($no_profile): ?>
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead class="table-custom-header"><tr><th>Name</th><th>Email</th><th>Created</th></tr></thead>
+                <tbody>
+                <?php foreach ($no_profile as $u): ?>
+                    <tr><td><?php echo h($u['full_name']); ?></td><td><?php echo h($u['email']); ?></td><td><?php echo date('d M Y', strtotime($u['created_at'])); ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php else: ?>
+            <div class="empty-state"><i class="bi bi-check2-circle"></i>Every student account has a profile.</div>
+        <?php endif; ?>
+    </div>
+    <?php else: ?>
+    <div class="dashboard-card mb-4" style="height:auto;">
+        <div class="card-header-title"><i class="bi bi-diagram-3"></i><?php echo h(level_label($tab)); ?> — subjects and lecturers
+            <span class="text-muted fw-normal small ms-1"><?php echo $tab_semester ? h($tab_semester['semester_name']) : 'no active semester'; ?></span></div>
+        <?php if (!$tab_semester): ?>
+            <p class="text-muted small mb-0"><?php echo h(level_label($tab)); ?> has no active semester. Set one on the <a href="manage_semesters.php?level=<?php echo urlencode($tab); ?>">Semesters</a> page.</p>
+        <?php elseif (!$structure): ?>
+            <p class="text-muted small mb-0">No subjects are running for <?php echo h(level_label($tab)); ?> in <?php echo h($tab_semester['semester_name']); ?> yet. Assign lecturers under <a href="manage_subjects.php">Subjects</a> and enrol students under <a href="manage_enrollments.php?intake=<?php echo urlencode($tab); ?>">Enrolments</a>.</p>
+        <?php else: ?>
+        <div class="table-responsive">
+            <table class="table mb-0 structure-table">
+                <thead class="table-custom-header"><tr><th>Level</th><th>Subject</th><th>Lecturer</th><th class="text-center">Students enrolled</th></tr></thead>
+                <tbody>
+                <?php foreach ($structure as $i => $row): ?>
+                    <tr>
+                        <td class="text-muted small"><?php echo $i === 0 ? h(level_label($tab)) : ''; ?></td>
+                        <td><strong><?php echo h($row['subject_code']); ?></strong> <?php echo h($row['subject_name']); ?></td>
+                        <td><?php echo $row['lecturer'] !== null ? '<i class="bi bi-person-badge me-1 text-muted"></i>' . h($row['lecturer']) : '<span class="badge-status badge-status-risk">No lecturer</span>'; ?></td>
+                        <td class="text-center"><a href="manage_enrollments.php?<?php echo h(http_build_query(['intake' => $tab])); ?>"><?php echo (int)$row['enrolled']; ?></a></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+
     <div class="row g-4">
 
     <!-- Add Student Form -->
@@ -406,10 +498,11 @@ require '../includes/page_start.php';
     <div class="dashboard-card p-0 overflow-hidden">
         <div class="p-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-3">
             <div class="card-header-title mb-0">
-                <i class="bi bi-person-lines-fill text-primary"></i>All Registered Students
+                <i class="bi bi-person-lines-fill text-primary"></i><?php echo h($tabs[$tab]); ?> Students
             </div>
-            <!-- Typing filters this page; Enter searches every student. -->
+            <!-- Typing filters this page; Enter searches every student of this level. -->
             <form method="GET" style="width: 280px;" role="search">
+                <input type="hidden" name="level" value="<?php echo h($tab); ?>">
                 <div class="input-group">
                     <span class="input-group-text bg-light border-0" style="color:#94A3B8;"><i class="bi bi-search"></i></span>
                     <input type="search" name="q" id="studentSearch" value="<?php echo h($list['q']); ?>" aria-label="Search students" class="form-control bg-light border-0" placeholder="Search by name, ID, or email..." style="font-size:0.88rem; box-shadow:none;">
@@ -418,7 +511,9 @@ require '../includes/page_start.php';
         </div>
         <?php if ($students_total === 0): ?>
             <div class="empty-state p-4 text-center text-muted">
-                <?php echo $list['q'] !== '' ? 'No students match "' . h($list['q']) . '". <a href="manage_students.php">Show all</a>' : 'No students registered yet.'; ?>
+                <?php echo $tab === 'Others' ? 'Students in Others have no profile; see the list above.'
+                    : ($list['q'] !== '' ? 'No students match "' . h($list['q']) . '". <a href="manage_students.php?level=' . urlencode($tab) . '">Show all</a>'
+                    : 'No ' . h(level_label($tab)) . ' students registered yet.'); ?>
             </div>
         <?php endif; ?>
 

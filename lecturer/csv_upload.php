@@ -272,14 +272,13 @@ require '../includes/page_start.php';
 ?>
     <div class="container mb-5" style="max-width: 960px; margin: 0 auto;">
 
-    <div class="d-flex align-items-center gap-3 mb-4">
-        <div style="background:#0D7377; color:white; padding:12px; border-radius:12px; box-shadow:0 4px 12px rgba(13,115,119,0.2);">
-            <i class="bi bi-file-earmark-spreadsheet fs-4"></i>
-        </div>
+    <!-- The same title panel as every other page (includes/page_start.php). -->
+    <div class="page-header">
         <div>
-            <h4 class="fw-bold mb-1" style="color:#1A3A5C; letter-spacing:-0.5px;">CSV Bulk Mark Upload</h4>
-            <p class="text-muted mb-0" style="font-size:0.9rem;">Upload a properly formatted .csv file to batch-process student assessments.</p>
+            <h2><i class="bi bi-file-earmark-spreadsheet me-2"></i>CSV Bulk Mark Upload</h2>
+            <p>Save marks for many students at once. Each row goes into that student's current intake.</p>
         </div>
+        <a href="?download_template=1" class="btn btn-sm btn-outline-secondary text-nowrap"><i class="bi bi-download me-1"></i>Template</a>
     </div>
 
     <!-- Instructions -->

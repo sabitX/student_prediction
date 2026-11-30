@@ -51,7 +51,8 @@ function mail_is_configured() {
     return setting('MAIL_HOST') !== null && setting('MAIL_FROM') !== null;
 }
 
-function send_mail($to, $to_name, $subject, $body_text) {
+// $attachments: [['name' => 'file.pdf', 'type' => 'application/pdf', 'data' => <bytes>], ...]
+function send_mail($to, $to_name, $subject, $body_text, array $attachments = []) {
     if (!mail_is_configured() || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
         return false;
     }
@@ -116,11 +117,24 @@ function send_mail($to, $to_name, $subject, $body_text) {
             'Subject: ' . $encode_name($subject),
             'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@'), 1) . '>',
             'MIME-Version: 1.0',
-            'Content-Type: text/plain; charset=UTF-8',
-            'Content-Transfer-Encoding: base64',
         ];
-        $message = implode("\r\n", $headers) . "\r\n\r\n"
-                 . rtrim(chunk_split(base64_encode($body_text), 76, "\r\n"));
+        $b64 = fn($data) => rtrim(chunk_split(base64_encode($data), 76, "\r\n"));
+        if (!$attachments) {
+            $headers[] = 'Content-Type: text/plain; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: base64';
+            $message = implode("\r\n", $headers) . "\r\n\r\n" . $b64($body_text);
+        } else {
+            // multipart/mixed: the text, then each file.
+            $boundary  = 'spts-' . bin2hex(random_bytes(12));
+            $headers[] = "Content-Type: multipart/mixed; boundary=\"$boundary\"";
+            $parts = ["--$boundary\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . $b64($body_text)];
+            foreach ($attachments as $file) {
+                $name = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string)$file['name']);
+                $parts[] = "--$boundary\r\nContent-Type: " . ($file['type'] ?? 'application/octet-stream') . "; name=\"$name\"\r\n"
+                         . "Content-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"$name\"\r\n\r\n" . $b64($file['data']);
+            }
+            $message = implode("\r\n", $headers) . "\r\n\r\n" . implode("\r\n", $parts) . "\r\n--$boundary--";
+        }
         $ok = $send($message . "\r\n.", 250);
     }
 

@@ -29,17 +29,21 @@ function grade_from_score($score) {
 
 // One entry per semester the student was enrolled in, oldest first:
 // ['semester_id', 'name', 'enrolled', 'graded', 'passed', 'failed',
-//  'credits', 'gpa', 'cgpa', 'avg_score'] (gpa/cgpa/avg_score null until
-// something is graded).
+//  'credits', 'gpa', 'cgpa', 'avg_score', 'subjects'] (gpa/cgpa/avg_score
+// null until something is graded). 'subjects' lists each subject with its
+// lecturer that semester (a deleted lecturer's name is kept, migration 017).
 function student_semester_history($conn, $student_db_id) {
-    $stmt = mysqli_prepare($conn, "SELECT sem.id AS semester_id, sem.semester_name, sub.credit_hours, pr.total_score, pr.result_status
+    $stmt = mysqli_prepare($conn, "SELECT sem.id AS semester_id, sem.semester_name, sub.subject_code, sub.subject_name, sub.credit_hours,
+                                          pr.total_score, pr.result_status, COALESCE(lu.full_name, ls.former_lecturer_name) AS lecturer
                                    FROM student_enrollments e
                                    JOIN semesters sem ON sem.id = e.semester_id
                                    JOIN subjects sub ON sub.id = e.subject_id
                                    LEFT JOIN predictions pr ON pr.student_id = e.student_id
                                         AND pr.subject_id = e.subject_id AND pr.semester_id = e.semester_id
+                                   LEFT JOIN lecturer_subjects ls ON ls.subject_id = e.subject_id AND ls.semester_id = e.semester_id
+                                   LEFT JOIN users lu ON lu.id = ls.user_id
                                    WHERE e.student_id = ?
-                                   ORDER BY sem.start_date, sem.id");
+                                   ORDER BY sem.start_date, sem.id, sub.subject_code");
     mysqli_stmt_bind_param($stmt, "i", $student_db_id);
     mysqli_stmt_execute($stmt);
     $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
@@ -49,9 +53,18 @@ function student_semester_history($conn, $student_db_id) {
     foreach ($rows as $r) {
         $sid = (int)$r['semester_id'];
         $history[$sid] ??= ['semester_id' => $sid, 'name' => $r['semester_name'], 'enrolled' => 0, 'graded' => 0,
-                            'passed' => 0, 'failed' => 0, 'credits' => 0.0, 'points' => 0.0, 'score_sum' => 0.0];
+                            'passed' => 0, 'failed' => 0, 'credits' => 0.0, 'points' => 0.0, 'score_sum' => 0.0, 'subjects' => []];
         $h = &$history[$sid];
         $h['enrolled']++;
+        $h['subjects'][] = [
+            'code'     => $r['subject_code'],
+            'name'     => $r['subject_name'],
+            'lecturer' => $r['lecturer'],
+            'credits'  => (float)$r['credit_hours'],
+            'total'    => $r['total_score'] === null ? null : (float)$r['total_score'],
+            'grade'    => $r['total_score'] === null ? null : grade_from_score((float)$r['total_score'])[0],
+            'status'   => $r['result_status'],
+        ];
         if ($r['total_score'] !== null) {
             $credits = (float)$r['credit_hours'];
             $h['graded']++;
@@ -132,6 +145,36 @@ function render_progress_card(array $history, $canvas_id, $title = 'Progress Acr
                 </p>
             </div>
         </div>
+
+        <?php // Each semester's subjects, lecturer and result; the newest semester open. ?>
+        <h3 class="progress-subjects-title">Subjects by semester</h3>
+        <?php foreach (array_reverse($history) as $i => $h): ?>
+        <details class="progress-semester"<?php echo $i === 0 ? ' open' : ''; ?>>
+            <summary>
+                <span class="fw-semibold"><?php echo h($h['name']); ?></span>
+                <span class="progress-semester-meta"><?php echo (int)$h['enrolled']; ?> subject<?php echo $h['enrolled'] == 1 ? '' : 's'; ?>
+                    · GPA <?php echo $h['gpa'] === null ? '—' : number_format($h['gpa'], 2); ?>
+                    · <?php echo (int)$h['passed']; ?> passed<?php echo $h['failed'] ? ', ' . (int)$h['failed'] . ' failed' : ''; ?></span>
+            </summary>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0" style="font-size:0.84rem;">
+                    <thead><tr><th>Subject</th><th>Lecturer</th><th class="text-center">Credits</th><th class="text-end">Total</th><th class="text-center">Grade</th><th class="text-end">Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($h['subjects'] as $s): ?>
+                        <tr>
+                            <td><strong><?php echo h($s['code']); ?></strong> <?php echo h($s['name']); ?></td>
+                            <td><?php echo $s['lecturer'] !== null ? h($s['lecturer']) : 'Not assigned'; ?></td>
+                            <td class="text-center"><?php echo h(rtrim(rtrim(number_format($s['credits'], 1), '0'), '.')); ?></td>
+                            <td class="text-end"><?php echo $s['total'] === null ? '—' : number_format($s['total'], 1) . '%'; ?></td>
+                            <td class="text-center"><?php echo $s['grade'] === null ? '—' : h($s['grade']); ?></td>
+                            <td class="text-end"><span class="<?php echo status_badge_class($s['status']); ?>"><?php echo h($s['status'] ?? 'Pending'); ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </details>
+        <?php endforeach; ?>
         <?php endif; ?>
     </div>
     <?php

@@ -100,8 +100,8 @@ function gpa_text($v) {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=12" rel="stylesheet">
-    <link href="../assets/css/app.css?v=9" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
+    <link href="../assets/css/app.css?v=10" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -109,17 +109,42 @@ function gpa_text($v) {
         /* ── SCREEN STYLES ── */
         body { background: #E6E8E2; font-family: Arial, sans-serif; }
 
+        /* Same top bar as every signed-in page (includes/page_start.php):
+           white, the Nilai logo and SPTS name, teal for the main action. */
+        @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                     src: url("../assets/fonts/libre-franklin-800-latin.woff2") format("woff2"); }
         .action-bar {
-            background: #1A3A5C;
-            border-bottom: 3px solid #0D7377;
+            background: #FFFFFF;
+            border-bottom: 1px solid #E5E9F0;
+            min-height: 60px;
             padding: 12px 24px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
             position: sticky;
             top: 0;
             z-index: 100;
         }
+        .action-bar .brand { display: flex; align-items: center; gap: 12px; color: #1A3A5C; text-decoration: none; min-width: 0; }
+        .action-bar .brand-logo { height: 34px; width: auto; flex-shrink: 0; }
+        .action-bar .brand-divider { width: 1px; height: 26px; background: #D9E0E8; flex-shrink: 0; }
+        .action-bar .brand-name { font-weight: 700; font-size: 1rem; letter-spacing: 0.4px; line-height: 1.15; }
+        .action-bar .brand-name small { display: block; font-size: 0.7rem; font-weight: 500; letter-spacing: 0.2px; color: #64748B; }
+        .action-bar .actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .action-bar .btn-back { border: 1px solid #E2E8F0; color: #1A3A5C; background: #FFFFFF; font-weight: 500; }
+        .action-bar .btn-back:hover { background: #F1F5F9; color: #1A3A5C; }
+        .action-bar .theme-toggle { background: #FFFFFF; border: 1px solid #E2E8F0; color: #1A3A5C; }
+        .action-bar .theme-toggle:hover { background: #F1F5F9; }
+        [data-bs-theme="dark"] .action-bar { background: #111A2B; border-bottom-color: #1F2B3D; }
+        [data-bs-theme="dark"] .action-bar .brand,
+        [data-bs-theme="dark"] .action-bar .brand-name { color: #E2E8F0; }
+        [data-bs-theme="dark"] .action-bar .brand-name small { color: #94A3B8; }
+        [data-bs-theme="dark"] .action-bar .brand-divider { background: #334155; }
+        [data-bs-theme="dark"] .action-bar .btn-back,
+        [data-bs-theme="dark"] .action-bar .theme-toggle { background: #0F172A; border-color: #334155; color: #E2E8F0; }
+        [data-bs-theme="dark"] .action-bar .btn-back:hover,
+        [data-bs-theme="dark"] .action-bar .theme-toggle:hover { background: #1E293B; }
 
         .btn-nav-primary {
             background: #0D7377;
@@ -134,7 +159,7 @@ function gpa_text($v) {
             margin: 40px auto;
             background: white;
             padding: 40px 50px;
-            box-shadow: 0 10px 36px rgba(26,58,92,0.1);
+            box-shadow: 0 10px 36px rgba(15,23,42,0.1);
             border-radius: 8px;
         }
 
@@ -159,13 +184,22 @@ function gpa_text($v) {
 
         .doc-title {
             text-align: center;
-            font-size: 11pt;
-            font-weight: bold;
-            margin-bottom: 12px;
-            color: #334155;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            font-family: "Libre Franklin", Arial, sans-serif;
+            font-size: 15pt;
+            font-weight: 800;
+            letter-spacing: -0.01em;
+            margin-bottom: 2px;
+            color: #1A3A5C;
         }
+        .doc-subtitle {
+            text-align: center;
+            font-size: 8.5pt;
+            color: #55606B;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-bottom: 12px;
+        }
+        hr.thick { border-color: #0D7377 !important; }
 
         hr.thick { border: 1.5px solid #1A3A5C; margin: 8px 0; opacity: 1; }
         hr.thin  { border: 0.5px solid #CBD5E1; margin: 12px 0; opacity: 1; }
@@ -243,6 +277,8 @@ function gpa_text($v) {
         /* ── PHONES (screen only; printing keeps the A4 layout) ── */
         @media screen and (max-width: 767.98px) {
             .action-bar { padding: 10px 12px; }
+            .action-bar .brand-name small, .action-bar .btn-back .label { display: none; }
+            .action-bar .brand-logo { height: 30px; }
             .action-bar .btn-nav-primary { padding: 6px 12px !important; font-size: 0.85rem; }
             .transcript-wrapper { margin: 12px; padding: 20px 16px; }
             .header-branding img { height: 48px; }
@@ -285,7 +321,8 @@ function gpa_text($v) {
                 color: #000 !important;
                 background: #e2e8f0 !important;
             }
-            .uni-name { color: #000 !important; }
+            .uni-name, .doc-title { color: #000 !important; }
+            hr.thick { border-color: #000 !important; }
         }
     </style>
 </head>
@@ -293,17 +330,19 @@ function gpa_text($v) {
 
 <!-- Action Bar -->
 <div class="action-bar no-print">
-    <div>
-        <a href="student_dashboard.php" class="btn btn-outline-light btn-sm me-2">
-            <i class="bi bi-arrow-left me-1"></i>Dashboard
-        </a>
-    </div>
-    <div>
-        <button type="button" class="theme-toggle me-2" onclick="toggleTheme()" title="Toggle dark mode">
+    <a class="brand" href="student_dashboard.php" aria-label="SPTS home — Nilai University">
+        <img src="../assets/images/nilai_logo_nav.png" class="brand-logo" alt="Nilai University" width="75" height="34">
+        <span class="brand-divider" aria-hidden="true"></span>
+        <span class="brand-name">SPTS<small>Academic Transcript</small></span>
+    </a>
+    <div class="actions">
+        <a href="student_dashboard.php" class="btn btn-back btn-sm"><i class="bi bi-arrow-left me-1"></i><span class="label">Dashboard</span></a>
+        <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode" aria-label="Toggle dark mode">
             <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
         </button>
-        <button onclick="window.print()" class="btn btn-nav-primary px-4 py-2 rounded-2">
-            <i class="bi bi-printer-fill me-2"></i>Print Official PDF
+        <!-- Opens the browser's print dialog, where "Save as PDF" downloads it. -->
+        <button type="button" onclick="window.print()" class="btn btn-nav-primary btn-sm px-3 rounded-2" title="Opens the print dialog — choose Save as PDF">
+            <i class="bi bi-file-earmark-arrow-down me-1"></i>Download PDF
         </button>
     </div>
 </div>
@@ -315,7 +354,8 @@ function gpa_text($v) {
     <div class="header-branding">
         <img src="../assets/images/niai1.png" alt="Nilai University Logo">
     </div>
-    <div class="doc-title">Student Semester Academic Results</div>
+    <div class="doc-title">Academic Transcript</div>
+    <div class="doc-subtitle">Student Semester Academic Results</div>
     <hr class="thick">
 
     <!-- Student Info + Date -->
@@ -372,7 +412,7 @@ function gpa_text($v) {
     </table>
 
     <?php if (!$semesters): ?>
-    <p style="text-align:center; color:#888; margin:20px 0;">No subjects recorded yet.</p>
+    <p style="text-align:center; color:#64748B; margin:20px 0;">No subjects recorded yet.</p>
     <?php endif; ?>
 
     <?php foreach ($semesters as $sem): ?>

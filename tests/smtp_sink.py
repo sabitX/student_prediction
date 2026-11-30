@@ -19,7 +19,17 @@ class Handler(socketserver.StreamRequestHandler):
             if data_mode:
                 if line == '.':
                     msg = email.message_from_string('\n'.join(data))
-                    body = msg.get_payload(decode=True).decode('utf-8', 'replace')
+                    if msg.is_multipart():
+                        # Text part, then each attachment as base64 between markers.
+                        parts = [p for p in msg.walk() if not p.is_multipart()]
+                        body = next((p.get_payload(decode=True).decode('utf-8', 'replace') for p in parts
+                                     if p.get_content_type() == 'text/plain' and not p.get_filename()), '')
+                        for p in parts:
+                            if p.get_filename():
+                                body += (f"\nATTACHMENT: {p.get_filename()} ({p.get_content_type()})\n"
+                                         + base64.b64encode(p.get_payload(decode=True)).decode() + "\nEND ATTACHMENT")
+                    else:
+                        body = msg.get_payload(decode=True).decode('utf-8', 'replace')
                     subj = str(email.header.make_header(email.header.decode_header(msg['Subject'])))
                     with open(OUT, 'a', encoding='utf-8') as f:
                         f.write(f"=== TO: {','.join(rcpt)}\nSUBJECT: {subj}\n{body}\n")

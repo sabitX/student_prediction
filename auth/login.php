@@ -80,6 +80,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $_SESSION['role'] = $row['role'];
                 $_SESSION['last_activity'] = time();
 
+                // First sign-in after a month ends: archive last month's audit
+                // log (PDF to the admins, then removed). Runs after this
+                // response, and only when a month is due.
+                require_once '../includes/audit_archive.php';
+                audit_archive_after_response($conn);
+
                 // Admin-issued temporary password: must be replaced first.
                 if ($row['must_change_password']) {
                     $_SESSION['must_change_password'] = true;
@@ -119,8 +125,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link href="../assets/css/dark-mode.css?v=12" rel="stylesheet">
-    <link href="../assets/css/app.css?v=9" rel="stylesheet">
+    <link href="../assets/css/dark-mode.css?v=13" rel="stylesheet">
+    <link href="../assets/css/app.css?v=10" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
