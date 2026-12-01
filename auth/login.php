@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $error = "Too many failed attempts. Please wait " . LOGIN_WINDOW_MINUTES . " minutes and try again.";
     } else {
         // BR-42: Using Prepared Statements to prevent SQL Injection
-        $stmt = mysqli_prepare($conn, "SELECT id, full_name, password_hash, role, must_change_password, is_suspended FROM users WHERE email = ?");
+        $stmt = mysqli_prepare($conn, "SELECT id, full_name, password_hash, role, must_change_password, is_suspended, last_login_at FROM users WHERE email = ?");
         mysqli_stmt_bind_param($stmt, "s", $email);
         mysqli_stmt_execute($stmt);
         $result = mysqli_stmt_get_result($stmt);
@@ -86,6 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $_SESSION['full_name'] = $row['full_name'];
                 $_SESSION['role'] = $row['role'];
                 $_SESSION['last_activity'] = time();
+                if ($row['last_login_at'] === null) $_SESSION['first_login'] = true;   // welcome tips (page_start.php)
 
                 // First sign-in after a month ends: archive last month's audit
                 // log (PDF to the admins, then removed). Runs after this
@@ -130,186 +131,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
-    <style>
-        *, *::before, *::after { box-sizing: border-box; }
-
-        body {
-            font-family: 'Inter', system-ui, sans-serif;
-            background: #E6E8E2;
-            color: #1A1A2E;
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0;
-            padding: 40px 16px;
-        }
-
-        /* Heading face shared with the home page (assets/fonts). */
-        @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
-                     src: url("../assets/fonts/libre-franklin-800-latin.woff2") format("woff2"); }
-
-        /* Institutional Watermark */
-        .bg-logo {
-            position: fixed;
-            top: 50%; left: 50%;
-            transform: translate(-50%, -50%);
-            width: 80vw; height: 80vh;
-            background-image: url('../assets/images/nilai_logo.png');
-            background-size: contain;
-            background-repeat: no-repeat;
-            background-position: center;
-            opacity: 0.035;
-            pointer-events: none;
-            z-index: 99;
-            filter: grayscale(100%);
-        }
-
-        .container {
-            position: relative;
-            z-index: 100; /* Ensure form sits above watermark */
-        }
-
-        .login-card {
-            width: 100%;
-            max-width: 430px;
-            background: #fff;
-            border: 1px solid #DCDFD7;
-            border-radius: 12px;
-            padding: 40px 40px 32px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -18px rgba(0,0,0,0.18);
-        }
-
-        .login-logo { display: block; height: 46px; width: auto; margin: 0 auto 20px; }
-
-        /* Links and small print under the card. */
-        .login-foot { width: 100%; max-width: 430px; text-align: center; margin-top: 18px; font-size: 0.85rem; color: #55606B; }
-        .login-foot .sep { margin: 0 8px; opacity: 0.6; }
-        .login-foot p { margin: 8px 0 0; font-size: 0.78rem; }
-
-        .theme-toggle-floating { background: #fff !important; border: 1px solid #DCDFD7 !important; color: #1A3A5C !important; }
-        .theme-toggle-floating:hover { background: #F4F5F1 !important; }
-        [data-bs-theme="dark"] .theme-toggle-floating { background: #1E293B !important; border-color: #334155 !important; color: #E2E8F0 !important; }
-        [data-bs-theme="dark"] .login-foot { color: #94A3B8; }
-        [data-bs-theme="dark"] .login-card { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); }
-
-        .brand-icon {
-            font-size: 2.5rem;
-            color: #1A3A5C;
-            margin-bottom: 10px;
-        }
-
-        .login-title {
-            font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
-            font-size: 1.55rem;
-            font-weight: 800;
-            letter-spacing: -0.02em;
-            line-height: 1.15;
-            color: #1A3A5C;
-            margin-bottom: 4px;
-            text-align: center;
-        }
-
-        .login-subtitle {
-            font-size: 0.85rem;
-            color: #6C757D;
-            text-align: center;
-            margin-bottom: 30px;
-        }
-
-        .form-label {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: #1A3A5C;
-        }
-
-        .input-group-text {
-            background: #F8FAFC;
-            border-right: none;
-            color: #6C757D;
-        }
-
-        .form-control {
-            border-left: none;
-            background: #F8FAFC;
-            font-size: 0.9rem;
-        }
-
-        .form-control:focus {
-            box-shadow: none;
-            border-color: #0D7377;
-            background: #fff;
-        }
-
-        .form-control:focus + .input-group-text,
-        .input-group:focus-within .input-group-text {
-            border-color: #0D7377;
-            background: #fff;
-        }
-
-        .toggle-pw {
-            cursor: pointer;
-            background: #F8FAFC;
-            border-left: none;
-            color: #6C757D;
-        }
-
-        .toggle-pw:hover { color: #0D7377; }
-
-        .btn-primary-custom {
-            background: #0D7377;
-            border: 2px solid #0D7377;
-            color: #fff;
-            font-weight: 600;
-            padding: 10px;
-            border-radius: 8px;
-            transition: all 0.2s;
-        }
-
-        .btn-primary-custom:hover {
-            background: #0a5e62;
-            border-color: #0a5e62;
-            color: #fff;
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(13,115,119,0.2);
-        }
-
-        .link-custom {
-            color: #0D7377;
-            text-decoration: none;
-            font-weight: 600;
-        }
-
-        .link-custom:hover {
-            text-decoration: underline;
-            color: #0a5e62;
-        }
-
-        .divider {
-            display: flex;
-            align-items: center;
-            text-align: center;
-            margin: 20px 0;
-            color: #64748B;
-            font-size: 0.8rem;
-        }
-
-        .divider::before, .divider::after {
-            content: '';
-            flex: 1;
-            border-bottom: 1px solid #E2E8F0;
-        }
-
-        .divider:not(:empty)::before { margin-right: .25em; }
-        .divider:not(:empty)::after { margin-left: .25em; }
-    </style>
+    <link href="../assets/css/auth.css?v=1" rel="stylesheet">
 </head>
 <body class="has-site-footer">
 
@@ -329,6 +157,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <?php echo $portal === 'staff' ? 'Nilai University — Staff & Admin sign in' : 'Nilai University — Sign in to your account'; ?>
             </p>
         </div>
+
+        <nav class="portal-switch" aria-label="Choose who is signing in">
+            <a href="login.php" class="<?php echo $portal === 'student' ? 'active' : ''; ?>"<?php echo $portal === 'student' ? ' aria-current="page"' : ''; ?>><i class="bi bi-mortarboard me-1"></i>Student</a>
+            <a href="login.php?portal=staff" class="<?php echo $portal === 'staff' ? 'active' : ''; ?>"<?php echo $portal === 'staff' ? ' aria-current="page"' : ''; ?>><i class="bi bi-person-badge me-1"></i>Staff &amp; Admin</a>
+        </nav>
 
         <?php if ($notice): ?>
             <div class="alert alert-info py-2 d-flex align-items-center gap-2" style="font-size: 0.85rem;">
@@ -367,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <div class="mb-4">
                 <div class="d-flex justify-content-between align-items-center">
                     <label class="form-label mb-0" for="passwordField">Password</label>
-                    <a href="contact_admin.php?topic=forgot_password<?php echo $portal === 'staff' ? '&amp;portal=staff' : ''; ?>" class="link-custom" style="font-size: 0.8rem; font-weight: 600;">
+                    <a href="forgot_password.php<?php echo $portal === 'staff' ? '?portal=staff' : ''; ?>" class="link-custom" style="font-size: 0.8rem; font-weight: 600;">
                         <i class="bi bi-question-circle me-1"></i>Forgot password?
                     </a>
                 </div>
@@ -392,9 +225,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <span class="text-muted">New lecturer?</span>
             <a href="request_account.php" class="link-custom">Request an account</a>
         </div>
-        <div class="text-center mt-2" style="font-size: 0.85rem;">
-            <a href="login.php" class="link-custom"><i class="bi bi-arrow-left me-1"></i>Student? Sign in here</a>
-        </div>
         <?php else: ?>
         <div class="text-center" style="font-size: 0.85rem;">
             <?php if (registration_open()): ?>
@@ -404,9 +234,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <span class="text-muted">New student?</span>
                 <a href="request_student_account.php" class="link-custom">Request an account</a>
             <?php endif; ?>
-        </div>
-        <div class="text-center mt-2" style="font-size: 0.8rem;">
-            <a href="login.php?portal=staff" class="link-custom"><i class="bi bi-shield-lock me-1"></i>Staff & Admin sign in</a>
         </div>
         <?php endif; ?>
 

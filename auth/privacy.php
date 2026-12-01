@@ -20,8 +20,7 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
@@ -102,6 +101,13 @@ $back = isset($_SESSION['user_id']) ? '../index.php' : 'login.php';
     <p>You can ask to see the personal data SPTS holds about you, or to correct anything that is wrong, through
        <a class="link-custom" href="contact_admin.php">Contact Admin</a> (or Contact Admin in your menu once signed in).
        Marks can only be changed by your lecturer or an administrator, and every change is recorded.</p>
+
+    <h2>Personal Data Protection Act 2010</h2>
+    <p>Nilai University processes your personal data in SPTS under Malaysia's Personal Data Protection Act 2010 (PDPA),
+       only to run your studies: recording marks, reporting results, early warnings and academic support.
+       It is not sold or shared outside the university, except where the law requires it. Under the PDPA you may ask for
+       access to your data, ask for it to be corrected, and withdraw consent where it is not needed for your studies.
+       Password reset tokens are stored only as one-way hashes and expire after 30 minutes.</p>
 
     <div class="text-center mt-4">
         <a href="<?php echo h($back); ?>" class="link-custom"><i class="bi bi-arrow-left me-1"></i><?php echo isset($_SESSION['user_id']) ? 'Back to Home' : 'Back to Sign-in'; ?></a>

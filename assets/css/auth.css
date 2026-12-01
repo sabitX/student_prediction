@@ -1,0 +1,184 @@
+/* Sign-in style pages (login, forgot / reset password). */
+        *, *::before, *::after { box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: #E6E8E2;
+            color: #1A1A2E;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            padding: 40px 16px;
+        }
+
+        /* Heading face shared with the home page (assets/fonts). */
+        @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
+                     src: url("../fonts/libre-franklin-800-latin.woff2") format("woff2"); }
+
+        /* Institutional Watermark */
+        .bg-logo {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80vw; height: 80vh;
+            background-image: url('../images/nilai_logo.png');
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center;
+            opacity: 0.035;
+            pointer-events: none;
+            z-index: 0;
+            filter: grayscale(100%);
+        }
+
+        .container {
+            position: relative;
+            z-index: 100; /* Ensure form sits above watermark */
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 430px;
+            background: #fff;
+            border: 1px solid #DCDFD7;
+            border-radius: 12px;
+            padding: 40px 40px 32px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 18px 40px -18px rgba(0,0,0,0.18);
+        }
+
+        .login-logo { display: block; height: 46px; width: auto; margin: 0 auto 20px; }
+
+        /* Links and small print under the card. */
+        .login-foot { width: 100%; max-width: 430px; text-align: center; margin-top: 18px; font-size: 0.85rem; color: #55606B; }
+        .login-foot .sep { margin: 0 8px; opacity: 0.6; }
+        .login-foot p { margin: 8px 0 0; font-size: 0.78rem; }
+
+        .theme-toggle-floating { background: #fff !important; border: 1px solid #DCDFD7 !important; color: #1A3A5C !important; }
+        .theme-toggle-floating:hover { background: #F4F5F1 !important; }
+        [data-bs-theme="dark"] .theme-toggle-floating { background: #1E293B !important; border-color: #334155 !important; color: #E2E8F0 !important; }
+        [data-bs-theme="dark"] .login-foot { color: #94A3B8; }
+        [data-bs-theme="dark"] .login-card { box-shadow: 0 18px 40px -18px rgba(0,0,0,0.6); }
+
+        .brand-icon {
+            font-size: 2.5rem;
+            color: #1A3A5C;
+            margin-bottom: 10px;
+        }
+
+        .login-title {
+            font-family: "Libre Franklin", 'Inter', system-ui, sans-serif;
+            font-size: 1.55rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.15;
+            color: #1A3A5C;
+            margin-bottom: 4px;
+            text-align: center;
+        }
+
+        .login-subtitle {
+            font-size: 0.85rem;
+            color: #6C757D;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .form-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #1A3A5C;
+        }
+
+        .input-group-text {
+            background: #F8FAFC;
+            border-right: none;
+            color: #6C757D;
+        }
+
+        .form-control {
+            border-left: none;
+            background: #F8FAFC;
+            font-size: 0.9rem;
+        }
+
+        .form-control:focus {
+            box-shadow: none;
+            border-color: #0D7377;
+            background: #fff;
+        }
+
+        .form-control:focus + .input-group-text,
+        .input-group:focus-within .input-group-text {
+            border-color: #0D7377;
+            background: #fff;
+        }
+
+        .toggle-pw {
+            cursor: pointer;
+            background: #F8FAFC;
+            border-left: none;
+            color: #6C757D;
+        }
+
+        .toggle-pw:hover { color: #0D7377; }
+
+        .btn-primary-custom {
+            background: #0D7377;
+            border: 2px solid #0D7377;
+            color: #fff;
+            font-weight: 600;
+            padding: 10px;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+
+        .btn-primary-custom:hover {
+            background: #0a5e62;
+            border-color: #0a5e62;
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(13,115,119,0.2);
+        }
+
+        .link-custom {
+            color: #0D7377;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .link-custom:hover {
+            text-decoration: underline;
+            color: #0a5e62;
+        }
+
+        .divider {
+            display: flex;
+            align-items: center;
+            text-align: center;
+            margin: 20px 0;
+            color: #64748B;
+            font-size: 0.8rem;
+        }
+
+        .divider::before, .divider::after {
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid #E2E8F0;
+        }
+
+        .divider:not(:empty)::before { margin-right: .25em; }
+        .divider:not(:empty)::after { margin-left: .25em; }
+
+/* Student / Staff switch on the sign-in page */
+.portal-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 20px;
+                 background: #EEF1F4; border-radius: 10px; }
+.portal-switch a { text-align: center; padding: 8px 6px; border-radius: 7px; font-size: 0.85rem; font-weight: 600;
+                   color: #475569; text-decoration: none; }
+.portal-switch a:hover { color: #1A3A5C; background: rgba(255,255,255,0.6); }
+.portal-switch a.active { background: #fff; color: #0D7377; box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
+.portal-switch a:focus-visible { outline: 2px solid #0D7377; outline-offset: 2px; }
+[data-bs-theme="dark"] .portal-switch { background: #0F172A; }
+[data-bs-theme="dark"] .portal-switch a { color: #94A3B8; }
+[data-bs-theme="dark"] .portal-switch a.active { background: #1E293B; color: #5FD4D8; }

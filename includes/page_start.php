@@ -43,8 +43,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
@@ -169,6 +168,20 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
 
     <main class="main-content">
         <?php if (empty($page_h1_shown)): ?><h1 class="visually-hidden"><?php echo h($page_title); ?></h1><?php endif; ?>
+        <?php // First sign-in: a one-time welcome with where things are (flag set in auth/login.php).
+        if (!empty($_SESSION['first_login']) && empty($_SESSION['must_change_password'])):
+            unset($_SESSION['first_login']);
+            $welcome_tips = [
+                'student'  => ['Your dashboard lists every subject with live marks and status.', 'Open a subject to see its breakdown, set a grade target and use the What-If Calculator.', 'Early warnings and announcements appear under the bell; book your mentor from Mentorship.'],
+                'lecturer' => ['My Classes lists every class you teach this semester.', 'Enter Marks saves the whole grid at once; CSV upload is there too.', 'When a class is complete, submit it from the class report to lock the marks.'],
+                'admin'    => ['The dashboard To Do lists everything waiting for you.', 'Semesters starts each new intake; Accounts handles requests and suspensions.', 'Reports shows submitted classes and lets you unlock marks.'],
+            ][$_SESSION['role']] ?? []; ?>
+            <div class="alert alert-info alert-dismissible mb-4" role="status">
+                <strong><i class="bi bi-stars me-1"></i>Welcome to SPTS, <?php echo h($_SESSION['full_name']); ?>.</strong> A few things to know:
+                <ul class="mb-0 mt-1"><?php foreach ($welcome_tips as $tip): ?><li><?php echo h($tip); ?></li><?php endforeach; ?></ul>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        <?php endif; ?>
         <?php if (empty($page_own_alerts)): ?>
         <?php if (!empty($success)): ?>
             <div class="alert alert-ok py-2 mb-4"><i class="bi bi-check-circle-fill me-2"></i><?php echo h($success); ?></div>

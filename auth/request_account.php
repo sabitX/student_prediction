@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $error = "Please fill in all the required fields.";
     } elseif (!filter_var($form['email'], FILTER_VALIDATE_EMAIL) || !filter_var($form['personal_email'], FILTER_VALIDATE_EMAIL)) {
         $error = "Please enter valid email addresses.";
+    } elseif (!str_ends_with(strtolower($form['email']), '@' . setting('STAFF_EMAIL_DOMAIN', 'nilai.edu.my'))) {
+        $error = "Please use your university email (ending in @" . setting('STAFF_EMAIL_DOMAIN', 'nilai.edu.my') . ").";
     } elseif (mb_strlen($form['full_name']) > 100 || mb_strlen($form['department']) > 100 || mb_strlen($form['staff_id']) > 30 || mb_strlen($form['message']) > 500) {
         $error = "One of the fields is too long.";
     // Limited per network (the throttle key always includes the IP), not per
@@ -113,8 +115,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <script>(function(){try{if(localStorage.getItem('spts-theme')==='dark')document.documentElement.setAttribute('data-bs-theme','dark');}catch(e){}})();</script>
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
