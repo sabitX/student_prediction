@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $error = "Too many failed attempts. Please wait " . LOGIN_WINDOW_MINUTES . " minutes and try again.";
     } else {
         // BR-42: Using Prepared Statements to prevent SQL Injection
-        $stmt = mysqli_prepare($conn, "SELECT id, full_name, password_hash, role, must_change_password FROM users WHERE email = ?");
+        $stmt = mysqli_prepare($conn, "SELECT id, full_name, password_hash, role, must_change_password, is_suspended FROM users WHERE email = ?");
         mysqli_stmt_bind_param($stmt, "s", $email);
         mysqli_stmt_execute($stmt);
         $result = mysqli_stmt_get_result($stmt);
@@ -66,8 +66,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 $error = $portal === 'staff'
                     ? "This sign-in is for staff and administrators only. Students, please use the student login."
                     : "This sign-in is for students only. Staff and administrators, please use the staff sign-in.";
+            } elseif ($password_ok && $row['is_suspended']) {
+                // Suspended by an admin (admin/accounts.php): no sign-in.
+                $error = "This account is suspended. Please contact the administrator through Support.";
             } elseif ($password_ok) {
                 login_clear_attempts($conn, $email);
+                $stmt_seen = mysqli_prepare($conn, "UPDATE users SET last_login_at = NOW() WHERE id = ?");
+                mysqli_stmt_bind_param($stmt_seen, "i", $row['id']);
+                mysqli_stmt_execute($stmt_seen);
+                mysqli_stmt_close($stmt_seen);
 
                 // Issue a fresh session ID on login so a pre-login session
                 // (e.g. one an attacker could have fixed) is never reused
@@ -126,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=25" rel="stylesheet">
+    <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">

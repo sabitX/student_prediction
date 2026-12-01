@@ -46,7 +46,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=25" rel="stylesheet">
+    <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
@@ -177,3 +177,8 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
             <div class="alert alert-bad py-2 mb-4"><i class="bi bi-exclamation-circle-fill me-2"></i><?php echo h($error); ?></div>
         <?php endif; ?>
         <?php endif; ?>
+        <?php // Administrator notices on the student and lecturer dashboards (includes/site_notices.php).
+        if (in_array(basename($_SERVER['PHP_SELF']), ['student_dashboard.php', 'lecturer_dashboard.php'], true)) {
+            require_once __DIR__ . '/site_notices.php';
+            render_site_notices(site_notices_for($conn, $_SESSION['role'] ?? ''));
+        } ?>

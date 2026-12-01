@@ -245,6 +245,17 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ---
 
+### 5.10 Admin tools (migration 022)
+- **Start next intake** ([manage_semesters.php](admin/manage_semesters.php)): name and dates suggested from the level's last semester; adds the semester and makes it active in one step (lecturer assignments and weights carry over, everyone notified).
+- **Enrol a Student** ([enrol_student.php](admin/enrol_student.php)): pick one student, tick their subjects in their level's active semester; subjects with marks can't be removed.
+- **Reports** ([reports.php](admin/reports.php)): per class marks-entry progress (all four marks entered), Excellent/Pass/At Risk/Fail, average, pass rate; CSV.
+- **Academic Standing** ([academic_standing.php](admin/academic_standing.php)): CGPA and latest GPA as on the transcript; Dean's List (latest GPA 3.50+, nothing failed), Good, Probation (CGPA < 2.00); CSV.
+- **Mentoring** ([mentoring.php](admin/mentoring.php)): sessions by status, load and average rating per lecturer, session list.
+- **Announcements** ([announcements.php](admin/announcements.php)): notice to everyone / students / lecturers, shown on their dashboards until an optional end date and sent to the bell.
+- **Accounts** ([accounts.php](admin/accounts.php)): last sign-in (users.last_login_at), never / 30+ / 90+ days inactive filters, Suspend / Restore (users.is_suspended: no sign-in, signed out on next page load; a suspended lecturer's open mentoring sessions are declined). Also on the student profile.
+- **Student profile** also shows account status, last sign-in, early warnings sent, mentoring sessions and support requests.
+- **Audit Log** has a From/To date range and Download CSV of the filtered entries.
+
 ## 6. Lecturer Portal (`lecturer/` + `actions/`)
 
 Sidebar: Dashboard · Enter Marks · CSV Upload · Announcements · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)

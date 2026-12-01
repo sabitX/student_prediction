@@ -15,6 +15,10 @@ $filter_actor  = (int)($_GET['actor'] ?? 0);
 $action_types  = array_column(mysqli_fetch_all(mysqli_query($conn, "SELECT DISTINCT action FROM audit_logs ORDER BY action"), MYSQLI_ASSOC), 'action');
 $filter_action = in_array($_GET['action'] ?? '', $action_types, true) ? $_GET['action'] : '';
 $search        = is_string($_GET['q'] ?? null) ? trim(mb_substr($_GET['q'], 0, 100)) : '';
+// Optional date range (YYYY-MM-DD from <input type="date">), inclusive.
+$valid_day = fn($d) => is_string($d) && ($t = DateTime::createFromFormat('Y-m-d', $d)) && $t->format('Y-m-d') === $d;
+$date_from = $valid_day($_GET['from'] ?? null) ? $_GET['from'] : '';
+$date_to   = $valid_day($_GET['to'] ?? null) ? $_GET['to'] : '';
 
 $where  = [];
 $types  = '';
@@ -29,6 +33,16 @@ if ($filter_action !== '') {
     $types  .= 's';
     $params[] = $filter_action;
 }
+if ($date_from !== '') {
+    $where[] = 'a.created_at >= ?';
+    $types  .= 's';
+    $params[] = $date_from . ' 00:00:00';
+}
+if ($date_to !== '') {
+    $where[] = 'a.created_at < ? + INTERVAL 1 DAY';
+    $types  .= 's';
+    $params[] = $date_to;
+}
 if ($search !== '') {
     $where[] = 'a.details LIKE ?';
     $types  .= 's';
@@ -39,7 +53,7 @@ $sql = "SELECT a.action, a.details, a.created_at, COALESCE(u.full_name, a.actor_
                (a.user_id IS NULL AND (a.actor_name IS NULL OR a.actor_name = 'System')) AS actor_system
         FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id"
      . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
-     . " ORDER BY a.created_at DESC, a.id DESC LIMIT 500";
+     . " ORDER BY a.created_at DESC, a.id DESC LIMIT " . (($_GET['csv'] ?? '') === '1' ? 10000 : 500);
 $stmt = mysqli_prepare($conn, $sql);
 if ($params) {
     mysqli_stmt_bind_param($stmt, $types, ...$params);
@@ -57,6 +71,15 @@ function audit_details_text($details, array $codes) {
     return preg_replace_callback('/\bSubject ID: (\d+)\b/', fn($m) => 'Subject: ' . ($codes[(int)$m[1]] ?? 'deleted subject #' . $m[1]), $details);
 }
 const AUDIT_ROLE_LABELS = ['admin' => 'Administrator', 'lecturer' => 'Lecturer', 'student' => 'Student'];
+
+// ?csv=1: the same filtered entries as a download.
+if (($_GET['csv'] ?? '') === '1') {
+    require '../includes/export.php';
+    csv_download('audit_log.csv', ['When', 'Person', 'Role', 'Action', 'Details'], array_map(fn($l) => [
+        $l['created_at'], $l['actor_system'] ? 'System' : $l['actor'],
+        $l['actor_system'] ? '' : ($l['actor_role'] ? (AUDIT_ROLE_LABELS[$l['actor_role']] ?? $l['actor_role']) : 'Account deleted'),
+        $l['action'], audit_details_text($l['details'], $subject_codes)], $logs));
+}
 
 $page_title = 'Audit Log';
 $page_h1_shown = true;  // the page header shows the <h1>
@@ -80,7 +103,7 @@ require '../includes/page_start.php';
                         <?php endwhile; ?>
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label" for="action">Action</label>
                     <select name="action" id="action" class="form-select form-select-sm">
                         <option value="">All</option>
@@ -89,12 +112,21 @@ require '../includes/page_start.php';
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="from">From</label>
+                    <input type="date" name="from" id="from" class="form-control form-control-sm" value="<?php echo h($date_from); ?>">
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="to">To</label>
+                    <input type="date" name="to" id="to" class="form-control form-control-sm" value="<?php echo h($date_to); ?>">
+                </div>
+                <div class="col-md-3">
                     <label class="form-label" for="q">Search details</label>
                     <input type="text" name="q" id="q" class="form-control form-control-sm" value="<?php echo h($search); ?>" placeholder="Student ID or subject code">
                 </div>
-                <div class="col-md-2">
-                    <button type="submit" class="btn btn-sm btn-primary-custom w-100">Filter</button>
+                <div class="col-md-12 d-flex gap-2 justify-content-end">
+                    <button type="submit" class="btn btn-sm btn-primary-custom px-4">Filter</button>
+                    <a class="btn btn-sm btn-outline-secondary" href="?<?php echo h(http_build_query(array_filter(['actor' => $filter_actor ?: '', 'action' => $filter_action, 'from' => $date_from, 'to' => $date_to, 'q' => $search, 'csv' => 1], 'strlen'))); ?>"><i class="bi bi-download me-1"></i>Download CSV</a>
                 </div>
             </form>
 

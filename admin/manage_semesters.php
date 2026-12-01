@@ -63,6 +63,27 @@ function level_student_user_ids($conn, $level) {
     return $ids;
 }
 
+// ── Start next intake (wizard): add the semester and make it active in
+// one step. The new row is created here, then the request continues into
+// the normal "make active" branch below (lecturer assignments and weights
+// carry over, everyone is notified).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_intake']) && csrf_verify()) {
+    $name  = trim(post_string('semester_name'));
+    $start = post_string('start_date');
+    $end   = post_string('end_date');
+    $level = isset(LEVEL_GROUPS[post_string('level_group')]) ? post_string('level_group') : $level;
+    $error = semester_form_error($conn, $name, $start, $end, $level);
+    if ($error === '') {
+        $stmt = mysqli_prepare($conn, "INSERT INTO semesters (semester_name, level_group, start_date, end_date, is_active) VALUES (?, ?, ?, ?, 0)");
+        mysqli_stmt_bind_param($stmt, "ssss", $name, $level, $start, $end);
+        mysqli_stmt_execute($stmt);
+        $new_id = mysqli_insert_id($conn);
+        mysqli_stmt_close($stmt);
+        audit_log($conn, 'Semester added', level_label($level) . ": $name ($start to $end) via Start next intake");
+        $_POST['activate_id'] = $new_id;
+    }   // on error no branch below matches, so $error is shown
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!csrf_verify()) {
         $error = "Your session expired or the request could not be verified. Please try again.";
@@ -250,6 +271,15 @@ mysqli_stmt_execute($stmt);
 $semesters = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 mysqli_stmt_close($stmt);
 
+// Suggested next intake for this level: starts the day after the latest
+// semester ends, runs about four months, named after its start month.
+$latest_end = $semesters ? max(array_column($semesters, 'end_date')) : date('Y-m-d');
+$sug_start  = date('Y-m-d', strtotime($latest_end . ' +1 day'));
+if ($sug_start < date('Y-m-d')) $sug_start = date('Y-m-d');
+$sug_end    = date('Y-m-d', strtotime($sug_start . ' +4 months -1 day'));
+$sug_name   = date('F Y', strtotime($sug_start));
+$intake_due = !isset($active[$level]) || semester_has_ended($active[$level]);
+
 $page_title = 'Semesters';
 $page_h1_shown = true;  // the page header shows the <h1>
 require '../includes/page_start.php';
@@ -281,15 +311,20 @@ require '../includes/page_start.php';
             <div class="alert alert-warning py-2 mb-4" role="status"><i class="bi bi-calendar-x me-2"></i><strong><?php echo h($active[$level]['semester_name']); ?> ended on <?php echo date('j M Y', strtotime($active[$level]['end_date'])); ?></strong> but is still the active <?php echo h(level_label($level)); ?> semester, so new marks and enrolments still go into it.
                 <?php echo $next_sem
                     ? 'Set ' . h($next_sem['semester_name']) . ' active below when the next intake starts.'
-                    : 'Use Add Semester for the next intake, then set it active.'; ?></div>
+                    : 'Use Start next intake to add it and make it active in one step.'; ?></div>
         <?php endif; ?>
 
                 <div class="dashboard-card">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                         <div class="card-header-title mb-0"><i class="bi bi-list-ul"></i><?php echo h(level_label($level)); ?> Semesters</div>
-                        <button type="button" class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#addSemesterModal">
+                        <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-sm <?php echo $intake_due ? 'btn-primary-custom' : 'btn-outline-secondary'; ?>" data-bs-toggle="modal" data-bs-target="#intakeModal">
+                            <i class="bi bi-skip-forward-circle me-1"></i>Start next intake
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#addSemesterModal">
                             <i class="bi bi-plus-circle me-1"></i>Add Semester
                         </button>
+                        </div>
                     </div>
                     <?php if ($semesters): ?>
                     <div class="table-responsive">
@@ -354,6 +389,44 @@ require '../includes/page_start.php';
                         <div class="empty-state"><i class="bi bi-calendar-x"></i>No <?php echo h(level_label($level)); ?> semesters yet. Use Add Semester for the first intake.</div>
                     <?php endif; ?>
                 </div>
+
+<div class="modal fade" id="intakeModal" tabindex="-1" aria-labelledby="intakeTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="?level=<?php echo urlencode($level); ?>" class="modal-content">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="level_group" value="<?php echo h($level); ?>">
+            <div class="modal-header">
+                <h5 class="modal-title" id="intakeTitle"><i class="bi bi-skip-forward-circle me-2"></i>Start next <?php echo h(level_label($level)); ?> intake</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <ol class="small mb-3 ps-3">
+                    <li>Check the name and dates (suggested from the last semester).</li>
+                    <li>Start it: it becomes the active <?php echo h(level_label($level)); ?> semester<?php echo isset($active[$level]) ? ' in place of ' . h($active[$level]['semester_name']) : ''; ?>. Lecturer assignments and assessment weights carry over; students and lecturers are notified.</li>
+                    <li>Then enrol students in their subjects under Enrolments.</li>
+                </ol>
+                <div class="mb-3">
+                    <label class="form-label" for="intake_name">Semester Name</label>
+                    <input type="text" name="semester_name" id="intake_name" class="form-control" value="<?php echo h($sug_name); ?>" maxlength="50" required>
+                </div>
+                <div class="row g-3">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="intake_start">Start Date</label>
+                        <input type="date" name="start_date" id="intake_start" class="form-control" value="<?php echo h($sug_start); ?>" required>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="intake_end">End Date</label>
+                        <input type="date" name="end_date" id="intake_end" class="form-control" value="<?php echo h($sug_end); ?>" required>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" name="start_intake" value="1" class="btn btn-primary-custom">Start intake</button>
+            </div>
+        </form>
+    </div>
+</div>
 
 <div class="modal fade" id="addSemesterModal" tabindex="-1" aria-labelledby="addSemesterTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

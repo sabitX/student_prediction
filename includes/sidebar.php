@@ -15,7 +15,12 @@ $sidebar_menus = [
         ['manage_students.php',    'bi-people',         'Students'],
         ['manage_lecturers.php',   'bi-person-badge',   'Staff'],
         ['manage_semesters.php',   'bi-calendar3',      'Semesters'],
+        ['reports.php',            'bi-bar-chart-line', 'Reports'],
+        ['academic_standing.php',  'bi-mortarboard',    'Academic Standing'],
+        ['mentoring.php',          'bi-people-fill',    'Mentoring'],
+        ['announcements.php',      'bi-megaphone',      'Announcements'],
         ['model_evaluation.php',   'bi-clipboard-data', 'Warning Accuracy'],
+        ['accounts.php',           'bi-person-lock',    'Accounts'],
         ['account_requests.php',   'bi-person-plus',    'Account Requests'],
         ['support_requests.php',   'bi-life-preserver', 'Support Requests'],
         ['audit_logs.php',         'bi-clock-history',  'Audit Log'],
@@ -37,7 +42,7 @@ $sidebar_menus = [
 ];
 
 // Detail pages highlight the list page they belong to.
-$sidebar_aliases = ['view_student.php' => 'manage_students.php', 'subject_outcomes.php' => 'manage_subjects.php',
+$sidebar_aliases = ['view_student.php' => 'manage_students.php', 'enrol_student.php' => 'manage_enrollments.php', 'subject_outcomes.php' => 'manage_subjects.php',
                     'subject.php' => 'student_dashboard.php'];
 
 $sidebar_role   = $_SESSION['role'] ?? 'student';

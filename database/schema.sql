@@ -311,6 +311,21 @@ CREATE TABLE `subject_announcements` (
   CONSTRAINT `announcements_subject_fk` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Notices an admin posts to everyone, students or lecturers (migration 022).
+CREATE TABLE `site_announcements` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `audience` enum('all','student','lecturer') NOT NULL DEFAULT 'all',
+  `title` varchar(120) NOT NULL,
+  `body` varchar(1000) NOT NULL,
+  `author_id` int(11) DEFAULT NULL,
+  `author_name` varchar(100) NOT NULL,
+  `expires_on` date DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_site_ann_audience` (`audience`,`expires_on`),
+  CONSTRAINT `fk_site_ann_author` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `support_requests` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `reference_no` char(11) NOT NULL,
@@ -346,6 +361,8 @@ CREATE TABLE `users` (
   `must_change_password` tinyint(1) NOT NULL DEFAULT 0,
   `onboarding_done` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `is_suspended` tinyint(1) NOT NULL DEFAULT 0,
+  `last_login_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `email` (`email`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

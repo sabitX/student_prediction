@@ -138,7 +138,7 @@ try:
     r = adm.get(f'{B}/admin/view_student.php?id={STU}')
     no_php_error('student profile opens', r)
     check('profile: Result column, not Prediction', '>Result</th>' in r.text and '>Prediction</th>' not in r.text)
-    check('profile: actions', f'q={STU_CODE}' in r.text and 'manage_enrollments.php?intake=' in r.text and 'mailto:' in r.text and 'value="reset_password"' in r.text)
+    check('profile: actions', f'q={STU_CODE}' in r.text and f'enrol_student.php?id={STU}' in r.text and 'mailto:' in r.text and 'value="reset_password"' in r.text)
     sink = subprocess.Popen([sys.executable, os.path.join(S, 'smtp_sink.py'), SINK_OUT, str(PORT)])
     time.sleep(1)
     r = adm.post(f'{B}/admin/manage_students.php', data={'csrf_token': csrf(r.text), 'action': 'reset_password', 'student_id': STU, 'return_to': 'view_student'}, allow_redirects=False)

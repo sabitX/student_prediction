@@ -241,6 +241,7 @@ require '../includes/page_start.php';
                 <h1><i class="bi bi-person-check me-2"></i>Subject Enrolments</h1>
                 <p>Choose which students take each subject in their level's current intake. Lecturers only see enrolled students.</p>
             </div>
+            <a href="enrol_student.php" class="btn btn-sm btn-outline-secondary" style="height:fit-content;"><i class="bi bi-person me-1"></i>Enrol by student</a>
         </div>
 
         <nav class="level-tabs" aria-label="Level">
