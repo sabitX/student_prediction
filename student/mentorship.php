@@ -27,6 +27,7 @@ $student_db_id = $student['id'];
 mysqli_stmt_close($stmt_student);
 
 require '../includes/mentorship.php';
+require_once '../includes/lecturer_tools.php';
 
 // The current semester of this student's level (each level has its own intake).
 $my_semester     = student_active_semester($conn, $student_db_id);
@@ -65,6 +66,8 @@ if (isset($_POST['book_session'])) {
         $book_error = $date_error;
     } elseif (mb_strlen($notes) > SESSION_NOTES_MAX) {
         $book_error = "Notes can be at most " . SESSION_NOTES_MAX . " characters.";
+    } elseif (!within_office_hours($mentor_hours = office_hours($conn, $mentor_id), $when)) {
+        $book_error = "{$mentor['full_name']} only takes sessions in their office hours: " . office_hours_text($mentor_hours) . ". Please pick a time inside them.";
     } elseif (mentor_has_clash($conn, $mentor_id, $when)) {
         $book_error = "{$mentor['full_name']} already has a session booked near that time. Please pick another time.";
     } else {
@@ -98,7 +101,7 @@ if (isset($_POST['book_session'])) {
             notify($conn, $mentor_id, 'mentoring', "New mentoring request ($book_code)",
                 "{$student['full_name']} ({$student['student_id']}) asked for a session on " . $when->format('D j M Y, g:i A') . "."
                 . ($notes !== '' ? " Note: " . mb_substr($notes, 0, 140) : ''),
-                $mentor['mentor_type'] === 'Lecturer' ? 'lecturer/lecturer_dashboard.php' : 'student/mentorship.php',
+                $mentor['mentor_type'] === 'Lecturer' ? 'lecturer/mentoring.php' : 'student/mentorship.php',
                 "ms:$new_session_id");
             $book_success = "Session request sent to {$mentor['full_name']}. You'll see the status below once they respond.";
         }
@@ -127,7 +130,7 @@ if (isset($_POST['cancel_session']) && csrf_verify()) {
         if ($ms && $ms['mentor_id']) {
             notify($conn, $ms['mentor_id'], 'mentoring', "Mentoring session cancelled ({$ms['subject_code']})",
                 "{$student['full_name']} cancelled their session on " . date('D j M Y, g:i A', strtotime($ms['session_date'])) . ".",
-                $ms['mentor_role'] === 'lecturer' ? 'lecturer/lecturer_dashboard.php' : 'student/mentorship.php',
+                $ms['mentor_role'] === 'lecturer' ? 'lecturer/mentoring.php' : 'student/mentorship.php',
                 "ms:$sid");
         }
     }

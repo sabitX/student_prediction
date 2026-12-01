@@ -1,7 +1,7 @@
 <?php
 // ── Shared mentorship rules ─────────────────────────────────────────────
 // Used by student/mentorship.php (students book and cancel) and by
-// lecturer/lecturer_dashboard.php (lecturers handle requests).
+// lecturer/mentoring.php (lecturers handle requests).
 //
 // Who can mentor: any lecturer, for any subject the student takes. The
 // lecturer who teaches that subject this semester (lecturer_subjects) is
@@ -203,7 +203,7 @@ function student_session_feedback($conn, $student_db_id, $session_id, $rating_ra
         notify($conn, $sess['mentor_id'], 'mentoring', ($sess['rating'] === null ? "New session feedback" : "Session feedback changed") . " ({$sess['subject_code']})",
             "{$sess['mentee_name']} rated your session on " . date('D j M Y', strtotime($sess['session_date'])) . " $rating of 5."
             . ($comment_value !== null ? ' "' . mb_substr($comment_value, 0, 160) . (mb_strlen($comment_value) > 160 ? '…' : '') . '"' : ''),
-            'lecturer/lecturer_dashboard.php#completed-sessions', "ms-fb:$session_id");
+            'lecturer/mentoring.php#completed-sessions', "ms-fb:$session_id");
     }
     return [true, $sess['rating'] === null ? "Thank you. Your feedback was sent to your lecturer." : "Your feedback was updated."];
 }

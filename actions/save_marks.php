@@ -4,6 +4,7 @@ require '../config/config.php';
 require '../includes/csrf.php';
 require '../includes/semester.php';
 require '../includes/marks.php';
+require_once '../includes/lecturer_tools.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['save_all'])) {
     header("Location: ../lecturer/enter_marks.php");
@@ -29,6 +30,11 @@ if (!$subject) {
 $subject_id  = $subject['subject_id'];
 $semester_id = $subject['semester_id'];
 $back        = "../lecturer/enter_marks.php?class=" . class_key($subject);
+if (marks_lock($conn, $subject_id, $semester_id)) {
+    set_page_notice('denied', "This class's final marks were submitted and are locked. Ask the admin office to unlock them.");
+    header("Location: $back");
+    exit();
+}
 
 // ── Re-fetch the roster server-side — only students actually enrolled in
 // this subject for the active semester are ever processed. ──────────────

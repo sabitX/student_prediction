@@ -258,7 +258,7 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ## 6. Lecturer Portal (`lecturer/` + `actions/`)
 
-Sidebar: Dashboard · Enter Marks · CSV Upload · Announcements · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
+Sidebar: Dashboard · My Classes · Enter Marks · Mentoring · CSV Upload · Announcements · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
 
 ### 6.1 Dashboard — [lecturer_dashboard.php](lecturer/lecturer_dashboard.php)
 - **Stats** for the lecturer's active subjects and enrolled students this semester: total, passing, at risk, failing.
@@ -315,6 +315,17 @@ Sidebar: Dashboard · Enter Marks · CSV Upload · Announcements · Audit Trail 
 
 ### 6.6 Audit Trail — [audit_trail.php](lecturer/audit_trail.php)
 - The lecturer's own 200 most recent audit entries.
+
+
+### 6.7 Lecturer tools (migration 023)
+- **Dashboard To do:** mentoring requests to answer, classes with marks still to enter, flagged students not yet emailed, CLOs needing a CQI action. Each flagged student has **Invite to mentoring** (a bell notification with the lecturer's office hours). Mentoring moved to its own page.
+- **My Classes** ([my_classes.php](lecturer/my_classes.php)): a card per current class with marks-entry progress, average, pass rate, at risk and fail, and links to Marks, Report, CSV and Announce; then **Past semesters** with each class's average and pass rate.
+- **Class report** ([class_report.php](lecturer/class_report.php)): charts (results, average per assessment, total score bands), the result sheet with class averages, **Print / PDF** with a signature line, for any semester the lecturer taught the class. **Submit final marks** locks a current class once every mark is in (`class_marks_locks`); the grid and CSV upload then refuse changes, and the admin office is notified and can **Unlock** on Reports.
+- **Student page** ([student.php](lecturer/student.php)): a student the lecturer teaches or taught: marks in the lecturer's subjects, current early warnings and whether they were emailed, mentoring sessions with the lecturer, email link. Student IDs on the grid and report open it.
+- **Enter Marks:** total and status update while typing; a count of changed, unsaved students and a warning before leaving with unsaved marks; Enter moves down to the next student; search by name or ID and sort by name, total or status.
+- **Mentoring** ([mentoring.php](lecturer/mentoring.php)): requests, upcoming and all completed sessions, and weekly **office hours** (`lecturer_office_hours`). Once any are set, students can only book inside them.
+- **Announcements:** send to the whole class, only students at risk (At Risk, Fail or an early warning), or ticked students (`subject_announcement_recipients`); **Pin** to the top; optional **Show until** date, after which students no longer see it.
+- **Audit Trail:** filter by date range, action and text; CSV download.
 
 ---
 

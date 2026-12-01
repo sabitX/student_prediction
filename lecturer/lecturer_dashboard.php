@@ -22,6 +22,8 @@ require '../includes/early_warning.php';
 require_once '../includes/mailer.php';
 require_once '../includes/audit.php';
 require '../includes/obe.php';
+require '../includes/lecturer_tools.php';
+require_once '../includes/notifications.php';
 
 $active_ids = active_semester_id_list($conn);   // ints, for IN (...)
 
@@ -49,20 +51,16 @@ if (isset($_POST['log_cqi']) && csrf_verify()) {
     exit();
 }
 
-// ── SECURE POST: MENTORSHIP SESSION ACTIONS (CSRF-token protected) ─────────
-// Rules (valid status transitions, clash check, future dates) live in
-// includes/mentorship.php and only touch this lecturer's own sessions.
-if (isset($_POST['session_action']) && isset($_POST['sid']) && csrf_verify()) {
-    $session_action = is_string($_POST['session_action']) ? $_POST['session_action'] : '';
-    [$ok, $msg] = mentor_session_action($conn, (int)$user_id, (int)$_POST['sid'], $session_action,
-                                        is_string($_POST['new_date'] ?? null) ? $_POST['new_date'] : '',
-                                        is_string($_POST['mentor_notes'] ?? null) ? $_POST['mentor_notes'] : '');
-    $_SESSION['dashboard_flash'] = ['ok' => $ok, 'msg' => $msg];
-    header("Location: lecturer_dashboard.php" . (in_array($session_action, ['complete', 'notes'], true) ? '#completed-sessions' : '#mentorship'));
-    exit();
-}
+
 $flash = $_SESSION['dashboard_flash'] ?? null;
 unset($_SESSION['dashboard_flash']);
+
+// Mentoring lives on mentoring.php; the dashboard only counts open requests.
+$stmt_pending = mysqli_prepare($conn, "SELECT COUNT(*) AS n FROM mentorship_sessions WHERE mentor_id = ? AND status = 'Pending'");
+mysqli_stmt_bind_param($stmt_pending, "i", $user_id);
+mysqli_stmt_execute($stmt_pending);
+$pending_count = (int)mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_pending))['n'];
+mysqli_stmt_close($stmt_pending);
 
 // ── Stats scoped to THIS lecturer's classes in the current semesters (each
 // level's active one) — the same rosters Enter Marks shows.
@@ -88,57 +86,6 @@ $pass           = (int)$st['pass'];
 $at_risk        = (int)$st['at_risk'];
 $fail           = (int)$st['fail'];
 
-// ── SECURE QUERY: MENTORSHIP DATA ───────────────────────────────────────────
-$stmt_pending = mysqli_prepare($conn,
-    "SELECT ms.*, sub.subject_name, sub.subject_code,
-             u.full_name as mentee_name, s.student_id as mentee_student_id
-     FROM mentorship_sessions ms
-     JOIN subjects sub ON ms.subject_id = sub.id
-     JOIN students s ON ms.mentee_id = s.id
-     JOIN users u ON s.user_id = u.id
-     WHERE ms.mentor_id = ? AND ms.status = 'Pending'
-     ORDER BY ms.created_at DESC");
-mysqli_stmt_bind_param($stmt_pending, "i", $user_id);
-mysqli_stmt_execute($stmt_pending);
-$pending_sessions = mysqli_stmt_get_result($stmt_pending);
-$pending_count = mysqli_num_rows($pending_sessions);
-mysqli_stmt_close($stmt_pending);
-
-$stmt_appr = mysqli_prepare($conn,
-    "SELECT ms.*, sub.subject_name, sub.subject_code,
-             u.full_name as mentee_name, s.student_id as mentee_student_id
-     FROM mentorship_sessions ms
-     JOIN subjects sub ON ms.subject_id = sub.id
-     JOIN students s ON ms.mentee_id = s.id
-     JOIN users u ON s.user_id = u.id
-     WHERE ms.mentor_id = ? AND ms.status = 'Approved'
-     ORDER BY ms.session_date ASC");
-mysqli_stmt_bind_param($stmt_appr, "i", $user_id);
-mysqli_stmt_execute($stmt_appr);
-$approved_sessions = mysqli_stmt_get_result($stmt_appr);
-mysqli_stmt_close($stmt_appr);
-
-// Sessions completed in the last COMPLETED_DAYS days, with my notes and the
-// student's rating (includes/mentorship.php), and my average rating overall.
-const COMPLETED_DAYS = 90;
-$stmt_done = mysqli_prepare($conn,
-    "SELECT ms.session_id, ms.session_date, ms.mentor_notes, ms.rating, ms.feedback, sub.subject_code, sub.subject_name,
-            u.full_name AS mentee_name, s.student_id AS mentee_student_id
-     FROM mentorship_sessions ms
-     JOIN subjects sub ON ms.subject_id = sub.id
-     JOIN students s ON ms.mentee_id = s.id
-     JOIN users u ON s.user_id = u.id
-     WHERE ms.mentor_id = ? AND ms.status = 'Completed' AND ms.session_date >= NOW() - INTERVAL " . COMPLETED_DAYS . " DAY
-     ORDER BY ms.session_date DESC LIMIT 20");
-mysqli_stmt_bind_param($stmt_done, "i", $user_id);
-mysqli_stmt_execute($stmt_done);
-$completed_sessions = mysqli_fetch_all(mysqli_stmt_get_result($stmt_done), MYSQLI_ASSOC);
-mysqli_stmt_close($stmt_done);
-$stmt_avg = mysqli_prepare($conn, "SELECT AVG(rating) AS avg_rating, COUNT(rating) AS ratings FROM mentorship_sessions WHERE mentor_id = ? AND status = 'Completed'");
-mysqli_stmt_bind_param($stmt_avg, "i", $user_id);
-mysqli_stmt_execute($stmt_avg);
-$my_rating = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_avg));
-mysqli_stmt_close($stmt_avg);
 
 // ── Mid-semester early-warning roster: my students whose final exam isn't
 // marked yet and whose marks so far raise a flag, most serious first.
@@ -153,6 +100,26 @@ foreach (active_semesters($conn) as $sem) {
 }
 usort($roster, fn($x, $y) => [$x['analysis']['level'] !== 'critical', $x['analysis']['projected']]
                          <=> [$y['analysis']['level'] !== 'critical', $y['analysis']['projected']]);
+
+// ── SECURE POST: invite a flagged student to a mentoring session ────────
+// Only a student on this lecturer's own early-warning roster; they get a
+// bell notification that links to their Mentorship page.
+if (isset($_POST['ew_invite']) && csrf_verify()) {
+    $by_enrolment = array_column($roster, null, 'enrollment_id');
+    $ew = $by_enrolment[(int)$_POST['ew_invite']] ?? null;
+    if ($ew) {
+        $hours_txt = office_hours_text(office_hours($conn, $user_id));
+        notify_student($conn, (int)$ew['student_id'], 'mentoring', "$full_name invites you to a mentoring session",
+            "For {$ew['subject_code']}: book a session with $full_name on your Mentorship page" . ($hours_txt ? " (office hours: $hours_txt)." : '.'),
+            'student/mentorship.php', 'mentor-invite:' . (int)$ew['enrollment_id']);
+        audit_log($conn, 'Mentoring invite sent', "{$ew['full_name']} ({$ew['subject_code']})");
+        $_SESSION['dashboard_flash'] = ['ok' => true, 'msg' => "{$ew['full_name']} was invited to book a mentoring session with you."];
+    } else {
+        $_SESSION['dashboard_flash'] = ['ok' => false, 'msg' => "That student isn't on your early-warning list any more."];
+    }
+    header("Location: lecturer_dashboard.php#early-warnings");
+    exit();
+}
 
 // ── SECURE POST: email flagged students (includes/early_warning.php) ──────
 // Only students on this lecturer's own roster above can be emailed: the
@@ -229,6 +196,19 @@ foreach ($my_subjects as $sub) {
         if ($clo['cqi_required'] && !$clo['cqi']) $cqi_open++;
     }
 }
+
+// ── To do: what needs this lecturer's attention now ──────────────────────
+$missing_marks = 0;
+foreach (lecturer_classes($conn, (int)$user_id, true) as $tc) {
+    $ts = class_summary(class_result_rows($conn, $tc['subject_id'], $tc['semester_id']));
+    if ($ts['complete'] < $ts['students']) $missing_marks++;
+}
+$todo = array_filter([
+    [$pending_count, 'mentoring request' . ($pending_count == 1 ? '' : 's') . ' to answer', 'mentoring.php', 'bi-calendar-check'],
+    [$missing_marks, 'class' . ($missing_marks == 1 ? '' : 'es') . ' with marks still to enter', 'my_classes.php', 'bi-pencil-square'],
+    [$ew_unsent, 'flagged student' . ($ew_unsent == 1 ? '' : 's') . ' not yet emailed', '#early-warnings', 'bi-envelope'],
+    [$cqi_open, 'CLO' . ($cqi_open == 1 ? '' : 's') . ' needing a CQI action', '#outcomes', 'bi-arrow-repeat'],
+], fn($t) => $t[0] > 0);
 ?>
 <?php
 // Shared head, topbar and sidebar (includes/page_start.php); only this
@@ -276,6 +256,8 @@ $page_styles     = <<<'CSS'
         .dashboard-card { background: white; border-radius: 16px; padding: 28px; box-shadow: var(--spts-card-shadow); border: 1px solid var(--spts-card-border); margin-bottom: 24px; }
 
         /* Action Buttons */
+        .todo-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; background: var(--bs-body-bg, #fff); border: 1px solid var(--spts-card-border, #E2E8F0); border-radius: 12px; padding: 12px 18px; font-size: 0.88rem; }
+        .todo-item { text-decoration: none; padding: 4px 10px; border-radius: 999px; background: rgba(13,115,119,0.08); }
         .btn-action { font-size: 0.75rem; font-weight: 600; padding: 4px 12px; border-radius: 6px; border: none; transition: all 0.2s; }
         .btn-approve { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
         .btn-approve:hover { background: #D1FAE5; }
@@ -330,6 +312,14 @@ require '../includes/page_start.php';
                     The admin office assigns subjects and enrols students — use <a href="contact_admin.php">Support</a> (at the bottom of every page).</span></div>
             </div>
         <?php endif; ?>
+
+        <div class="todo-strip mb-4" role="status">
+            <strong class="me-2"><i class="bi bi-list-check me-1"></i>To do:</strong>
+            <?php if (!$todo): ?><span class="text-success">Nothing waiting. You're all caught up.</span><?php endif; ?>
+            <?php foreach ($todo as [$n, $label, $href, $icon]): ?>
+                <a href="<?php echo h($href); ?>" class="todo-item"><i class="bi <?php echo $icon; ?> me-1"></i><strong><?php echo (int)$n; ?></strong> <?php echo h($label); ?></a>
+            <?php endforeach; ?>
+        </div>
 
         <!-- Stat Cards -->
         <div class="row g-4 mb-4">
@@ -407,7 +397,7 @@ require '../includes/page_start.php';
                     <?php foreach ($roster as $ew): $a = $ew['analysis']; ?>
                     <tr>
                         <td class="ps-3">
-                            <strong style="color:#1A3A5C;"><?php echo h($ew['full_name']); ?></strong><br>
+                            <a href="student.php?id=<?php echo (int)$ew['student_id']; ?>" class="fw-bold"><?php echo h($ew['full_name']); ?></a><br>
                             <span class="text-muted" style="font-size:0.75rem;"><?php echo h($ew['student_code']); ?></span>
                         </td>
                         <td><strong><?php echo h($ew['subject_code']); ?></strong><br><span class="text-muted small"><?php echo h(level_label($ew['level_group'])); ?></span></td>
@@ -435,6 +425,11 @@ require '../includes/page_start.php';
                                 </button>
                             </form>
                             <?php endif; ?>
+                            <form method="POST" class="d-inline">
+                                <?php echo csrf_field(); ?>
+                                <button type="submit" name="ew_invite" value="<?php echo (int)$ew['enrollment_id']; ?>" class="btn btn-link btn-sm p-0 d-block mx-auto"
+                                        title="Send a bell notification inviting this student to book a mentoring session with you">Invite to mentoring</button>
+                            </form>
                         </td>
                     </tr>
                     <?php endforeach; ?>
@@ -529,244 +524,11 @@ require '../includes/page_start.php';
             <?php endforeach; ?>
         </div>
 
-        <!-- Mentorship Session Requests -->
-        <div class="dashboard-card" id="mentorship">
-            <div class="card-header-title">
-                <i class="bi bi-calendar-check text-primary"></i>Mentorship Sessions
-                <?php if ($pending_count > 0): ?>
-                    <span class="badge bg-warning text-dark ms-2" style="font-size:0.75rem;"><?php echo $pending_count; ?> Pending</span>
-                <?php endif; ?>
-            </div>
-
-            <h6 class="fw-bold mb-3" style="font-size:0.82rem; color:#64748B; text-transform:uppercase; letter-spacing:0.5px;">Requires Action</h6>
-            <?php if ($pending_count > 0): ?>
-            <div class="table-responsive mb-4">
-            <table class="table table-hover align-middle mb-0" style="font-size:0.88rem;">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Student</th>
-                        <th>Subject</th>
-                        <th>Requested Date & Time</th>
-                        <th>Notes</th>
-                        <th class="text-center pe-3">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($req = mysqli_fetch_assoc($pending_sessions)): ?>
-                    <tr>
-                        <td class="ps-3 border-start border-warning border-3">
-                            <strong style="color:#1A3A5C;"><?php echo h($req['mentee_name']); ?></strong><br>
-                            <span class="text-muted" style="font-size:0.75rem;"><?php echo h($req['mentee_student_id']); ?></span>
-                        </td>
-                        <td><strong><?php echo h($req['subject_code']); ?></strong><br><span class="text-muted" style="font-size:0.75rem;"><?php echo h($req['subject_name']); ?></span></td>
-                        <td><i class="bi bi-clock me-1 text-muted"></i><?php echo date('d M Y, h:i A', strtotime($req['session_date'])); ?></td>
-                        <td style="max-width:200px; font-size:0.8rem; color:#64748B;">
-                            <?php echo $req['meeting_notes'] ? h($req['meeting_notes']) : '—'; ?>
-                        </td>
-                        <td class="text-center pe-3">
-                            <form method="POST" class="d-inline">
-                                <?php echo csrf_field(); ?>
-                                <input type="hidden" name="sid" value="<?php echo $req['session_id']; ?>">
-                                <input type="hidden" name="session_action" value="approve">
-                                <button type="submit" class="btn btn-action btn-approve me-1"><i class="bi bi-check-lg me-1"></i>Approve</button>
-                            </form>
-                            <button type="button" class="btn btn-action btn-complete me-1" data-bs-toggle="modal" data-bs-target="#rescheduleModal"
-                                    data-sid="<?php echo (int)$req['session_id']; ?>" data-student="<?php echo h($req['mentee_name']); ?>">
-                                <i class="bi bi-calendar-range me-1"></i>Reschedule
-                            </button>
-                            <form method="POST" class="d-inline" onsubmit="return confirm('Decline this session request?');">
-                                <?php echo csrf_field(); ?>
-                                <input type="hidden" name="sid" value="<?php echo $req['session_id']; ?>">
-                                <input type="hidden" name="session_action" value="decline">
-                                <button type="submit" class="btn btn-action btn-decline"><i class="bi bi-x-lg me-1"></i>Decline</button>
-                            </form>
-                        </td>
-                    </tr>
-                    <?php endwhile; ?>
-                </tbody>
-            </table>
-            </div>
-            <?php else: ?>
-            <div class="empty-state mb-4">
-                <i class="bi bi-calendar2-check"></i>
-                <p class="mb-0">No pending session requests.</p>
-            </div>
-            <?php endif; ?>
-
-            <h6 class="fw-bold mb-3" style="font-size:0.82rem; color:#64748B; text-transform:uppercase; letter-spacing:0.5px;">Upcoming Approved Sessions</h6>
-            <?php if (mysqli_num_rows($approved_sessions) > 0): ?>
-            <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size:0.88rem;">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Student</th>
-                        <th>Subject</th>
-                        <th>Date & Time</th>
-                        <th>Notes</th>
-                        <th class="text-center pe-3">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($sess = mysqli_fetch_assoc($approved_sessions)): ?>
-                    <tr>
-                        <td class="ps-3 border-start border-success border-3">
-                            <strong style="color:#1A3A5C;"><?php echo h($sess['mentee_name']); ?></strong><br>
-                            <span class="text-muted" style="font-size:0.75rem;"><?php echo h($sess['mentee_student_id']); ?></span>
-                        </td>
-                        <td><strong><?php echo h($sess['subject_code']); ?></strong><br><span class="text-muted" style="font-size:0.75rem;"><?php echo h($sess['subject_name']); ?></span></td>
-                        <td><i class="bi bi-calendar2-event me-1 text-muted"></i><?php echo date('d M Y, h:i A', strtotime($sess['session_date'])); ?></td>
-                        <td style="max-width:200px; font-size:0.8rem; color:#64748B;">
-                            <?php echo $sess['meeting_notes'] ? h($sess['meeting_notes']) : '—'; ?>
-                        </td>
-                        <td class="text-center pe-3 text-nowrap">
-                            <button type="button" class="btn btn-action btn-complete me-1" data-bs-toggle="modal" data-bs-target="#rescheduleModal"
-                                    data-sid="<?php echo (int)$sess['session_id']; ?>" data-student="<?php echo h($sess['mentee_name']); ?>">
-                                <i class="bi bi-calendar-range me-1"></i>Reschedule
-                            </button>
-                            <form method="POST" class="d-inline" onsubmit="return confirm('Cancel this approved session? The student will see it as declined.');">
-                                <?php echo csrf_field(); ?>
-                                <input type="hidden" name="sid" value="<?php echo $sess['session_id']; ?>">
-                                <input type="hidden" name="session_action" value="decline">
-                                <button type="submit" class="btn btn-action btn-decline me-1"><i class="bi bi-x-lg me-1"></i>Cancel</button>
-                            </form>
-                            <?php if (strtotime($sess['session_date']) <= time()): ?>
-                            <button type="button" class="btn btn-action btn-complete" data-bs-toggle="modal" data-bs-target="#notesModal"
-                                    data-sid="<?php echo (int)$sess['session_id']; ?>" data-action="complete" data-notes=""
-                                    data-title="<?php echo h('Complete the session with ' . $sess['mentee_name'] . ' (' . $sess['subject_code'] . ', ' . date('d M Y', strtotime($sess['session_date'])) . ')'); ?>">
-                                <i class="bi bi-check2-all me-1"></i>Complete
-                            </button>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                    <?php endwhile; ?>
-                </tbody>
-            </table>
-            </div>
-            <?php else: ?>
-            <div class="empty-state">
-                <i class="bi bi-calendar"></i>
-                <p class="mb-0">No upcoming approved sessions.</p>
-            </div>
-            <?php endif; ?>
-
-            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2 mt-4 mb-3" id="completed-sessions" style="scroll-margin-top:76px;">
-                <h6 class="fw-bold mb-0" style="font-size:0.82rem; color:#64748B; text-transform:uppercase; letter-spacing:0.5px;">Recently Completed</h6>
-                <?php if ((int)$my_rating['ratings'] > 0): ?>
-                    <span class="small text-muted">Your average rating: <?php echo rating_stars_html(round($my_rating['avg_rating'])); ?>
-                        <strong><?php echo number_format($my_rating['avg_rating'], 1); ?></strong> from <?php echo (int)$my_rating['ratings']; ?> rating<?php echo $my_rating['ratings'] == 1 ? '' : 's'; ?></span>
-                <?php endif; ?>
-            </div>
-            <?php if ($completed_sessions): ?>
-            <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" style="font-size:0.88rem;">
-                <thead class="table-light">
-                    <tr>
-                        <th class="ps-3">Student</th>
-                        <th>Subject</th>
-                        <th>Date</th>
-                        <th>Your notes</th>
-                        <th class="pe-3">Student's feedback</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($completed_sessions as $done): ?>
-                    <tr>
-                        <td class="ps-3">
-                            <strong style="color:#1A3A5C;"><?php echo h($done['mentee_name']); ?></strong><br>
-                            <span class="text-muted" style="font-size:0.75rem;"><?php echo h($done['mentee_student_id']); ?></span>
-                        </td>
-                        <td><strong><?php echo h($done['subject_code']); ?></strong><br><span class="text-muted" style="font-size:0.75rem;"><?php echo h($done['subject_name']); ?></span></td>
-                        <td class="text-nowrap"><?php echo date('d M Y', strtotime($done['session_date'])); ?></td>
-                        <td style="max-width:260px; font-size:0.8rem;">
-                            <?php if ($done['mentor_notes']): ?>
-                                <span class="d-block text-break" style="color:#475569; white-space:pre-line;"><?php echo h($done['mentor_notes']); ?></span>
-                            <?php else: ?>
-                                <span class="text-muted">No notes yet.</span>
-                            <?php endif; ?>
-                            <button type="button" class="btn btn-link btn-sm p-0" style="font-size:0.78rem;" data-bs-toggle="modal" data-bs-target="#notesModal"
-                                    data-sid="<?php echo (int)$done['session_id']; ?>" data-action="notes" data-notes="<?php echo h($done['mentor_notes'] ?? ''); ?>"
-                                    data-title="<?php echo h('Notes for ' . $done['mentee_name'] . ' (' . $done['subject_code'] . ', ' . date('d M Y', strtotime($done['session_date'])) . ')'); ?>">
-                                <?php echo $done['mentor_notes'] ? 'Edit notes' : 'Add notes'; ?>
-                            </button>
-                        </td>
-                        <td class="pe-3" style="max-width:260px; font-size:0.8rem;">
-                            <?php if ($done['rating'] !== null): ?>
-                                <?php echo rating_stars_html($done['rating']); ?>
-                                <?php if ($done['feedback']): ?><span class="d-block text-break mt-1" style="color:#475569;">"<?php echo h($done['feedback']); ?>"</span><?php endif; ?>
-                            <?php else: ?>
-                                <span class="text-muted">Not rated yet</span>
-                            <?php endif; ?>
-                        </td>
-                    </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-            </div>
-            <?php else: ?>
-            <div class="empty-state">
-                <i class="bi bi-check2-all"></i>
-                <p class="mb-0">No sessions completed in the last <?php echo COMPLETED_DAYS; ?> days.</p>
-            </div>
-            <?php endif; ?>
-        </div>
 
 <?php
 // Modals and page scripts: page_end.php prints them after Bootstrap.
 ob_start();
 ?>
-<!-- Reschedule Modal -->
-<div class="modal fade" id="rescheduleModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius:12px; border:none;">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" style="color:#1A3A5C;"><i class="bi bi-calendar-range me-2"></i>Reschedule Session</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <form method="POST">
-                <?php echo csrf_field(); ?>
-                <input type="hidden" name="sid" id="reschedule_sid">
-                <input type="hidden" name="session_action" value="reschedule">
-                <div class="modal-body">
-                    <p class="small text-muted">New time for <strong id="reschedule_student"></strong>. The session will be approved at this time.</p>
-                    <label class="form-label fw-semibold" for="reschedule_date">New Date & Time</label>
-                    <input type="datetime-local" name="new_date" id="reschedule_date" class="form-control" required min="<?php echo date('Y-m-d\TH:i'); ?>">
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save New Time</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-<!-- Session notes: when completing a session, or later -->
-<div class="modal fade" id="notesModal" tabindex="-1" aria-labelledby="notesModalTitle">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content" style="border-radius:12px; border:none;">
-            <div class="modal-header">
-                <h5 class="modal-title fw-bold" id="notesModalTitle" style="color:#1A3A5C;"><i class="bi bi-journal-text me-2"></i><span id="notes_heading">Session notes</span></h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="POST">
-                <?php echo csrf_field(); ?>
-                <input type="hidden" name="sid" id="notes_sid">
-                <input type="hidden" name="session_action" id="notes_action">
-                <div class="modal-body">
-                    <p class="small text-muted" id="notes_title"></p>
-                    <label class="form-label fw-semibold" for="notes_text">Notes for the student <span class="text-muted fw-normal">(optional)</span></label>
-                    <textarea name="mentor_notes" id="notes_text" class="form-control" rows="5" maxlength="<?php echo MENTOR_NOTES_MAX; ?>"
-                              placeholder="e.g. We went through normalisation up to 3NF. Practise questions 4 to 7 from the tutorial sheet before the final."></textarea>
-                    <small class="text-muted d-block mt-1">The student reads these on their Mentorship page. Up to <?php echo MENTOR_NOTES_MAX; ?> characters.</small>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary" id="notes_submit">Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 
 <!-- CQI Action Modal -->
 <div class="modal fade" id="cqiModal" tabindex="-1">
@@ -800,20 +562,6 @@ ob_start();
 
 <?php require '../includes/onboarding.php'; ?>
 <script>
-document.getElementById('rescheduleModal').addEventListener('show.bs.modal', function (e) {
-    document.getElementById('reschedule_sid').value = e.relatedTarget.dataset.sid;
-    document.getElementById('reschedule_student').textContent = e.relatedTarget.dataset.student;
-});
-document.getElementById('notesModal').addEventListener('show.bs.modal', function (e) {
-    const d = e.relatedTarget.dataset;
-    const completing = d.action === 'complete';
-    document.getElementById('notes_sid').value          = d.sid;
-    document.getElementById('notes_action').value       = d.action;
-    document.getElementById('notes_text').value         = d.notes;
-    document.getElementById('notes_title').textContent  = d.title;
-    document.getElementById('notes_heading').textContent = completing ? 'Complete session' : 'Session notes';
-    document.getElementById('notes_submit').textContent  = completing ? 'Mark as completed' : 'Save notes';
-});
 document.getElementById('cqiModal').addEventListener('show.bs.modal', function (e) {
     const d = e.relatedTarget.dataset;
     document.getElementById('cqi_clo').value         = d.clo;
@@ -822,5 +570,6 @@ document.getElementById('cqiModal').addEventListener('show.bs.modal', function (
     document.getElementById('cqi_cause').value       = d.cause;
     document.getElementById('cqi_plan').value        = d.plan;
 });
+
 </script>
 <?php $page_scripts = ob_get_clean(); require '../includes/page_end.php'; ?>

@@ -106,7 +106,7 @@ if (!$finished) {
 }
 
 $outcomes      = obe_subject_outcomes($conn, [$subject_id])[$subject_id] ?? [];
-$announcements = announcements_for_classes($conn, [['subject_id' => $subject_id, 'semester_id' => $semester_id]]);
+$announcements = announcements_for_classes($conn, [['subject_id' => $subject_id, 'semester_id' => $semester_id]], 0, $student_db_id);
 
 $stmt = mysqli_prepare($conn, "SELECT ms.session_id, ms.session_date, ms.status, ms.rating, ms.mentor_notes,
                                       COALESCE(u.full_name, ms.mentor_name, 'Former mentor') AS mentor_name

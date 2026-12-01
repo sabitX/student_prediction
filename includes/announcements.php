@@ -34,20 +34,38 @@ function announcement_input($title, $body) {
 
 // Posts an announcement to a class this lecturer teaches ($class from
 // lecturer_class()) and tells every student in it. Returns the new id.
-function announcement_post($conn, array $class, $lecturer_id, $lecturer_name, $title, $body) {
-    $stmt = mysqli_prepare($conn, "INSERT INTO subject_announcements (subject_id, semester_id, author_id, author_name, title, body)
-                                   VALUES (?, ?, ?, ?, ?, ?)");
-    mysqli_stmt_bind_param($stmt, "iiisss", $class['subject_id'], $class['semester_id'], $lecturer_id, $lecturer_name, $title, $body);
+// $opts: audience 'all' | 'at_risk' | 'selected', recipients (student ids
+// for the last two, already limited to the class), pinned, expires_on (Y-m-d or null).
+function announcement_post($conn, array $class, $lecturer_id, $lecturer_name, $title, $body, array $opts = []) {
+    $audience = $opts['audience'] ?? 'all';
+    $pinned   = !empty($opts['pinned']) ? 1 : 0;
+    $expires  = $opts['expires_on'] ?? null;
+    $stmt = mysqli_prepare($conn, "INSERT INTO subject_announcements (subject_id, semester_id, author_id, author_name, title, body, audience, is_pinned, expires_on)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    mysqli_stmt_bind_param($stmt, "iiissssis", $class['subject_id'], $class['semester_id'], $lecturer_id, $lecturer_name, $title, $body, $audience, $pinned, $expires);
     mysqli_stmt_execute($stmt);
     $id = mysqli_insert_id($conn);
     mysqli_stmt_close($stmt);
 
-    $stmt = mysqli_prepare($conn, "SELECT s.user_id FROM student_enrollments e JOIN students s ON s.id = e.student_id
+    $only = $audience === 'all' ? null : array_map('intval', $opts['recipients'] ?? []);
+    if ($only) {
+        $stmt = mysqli_prepare($conn, "INSERT IGNORE INTO subject_announcement_recipients (announcement_id, student_id) VALUES (?, ?)");
+        foreach ($only as $sid) {
+            mysqli_stmt_bind_param($stmt, "ii", $id, $sid);
+            mysqli_stmt_execute($stmt);
+        }
+        mysqli_stmt_close($stmt);
+    }
+    $stmt = mysqli_prepare($conn, "SELECT s.id, s.user_id FROM student_enrollments e JOIN students s ON s.id = e.student_id
                                    WHERE e.subject_id = ? AND e.semester_id = ?");
     mysqli_stmt_bind_param($stmt, "ii", $class['subject_id'], $class['semester_id']);
     mysqli_stmt_execute($stmt);
-    $students = array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC), 'user_id');
+    $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     mysqli_stmt_close($stmt);
+    if ($only !== null) {
+        $rows = array_filter($rows, fn($r) => in_array((int)$r['id'], $only, true));
+    }
+    $students = array_column($rows, 'user_id');
     notify_users($conn, $students, 'announcement', "{$class['subject_code']}: $title",
         mb_substr($body, 0, 300) . (mb_strlen($body) > 300 ? '…' : '') . " — $lecturer_name",
         "student/subject.php?id={$class['subject_id']}#announcements", "ann:$id");
@@ -65,6 +83,13 @@ function announcement_for_lecturer($conn, $announcement_id, $lecturer_id) {
         return null;
     }
     return $row;
+}
+
+function announcement_toggle_pin($conn, $announcement_id) {
+    $stmt = mysqli_prepare($conn, "UPDATE subject_announcements SET is_pinned = 1 - is_pinned WHERE id = ?");
+    mysqli_stmt_bind_param($stmt, "i", $announcement_id);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
 }
 
 function announcement_update($conn, $announcement_id, $title, $body) {
@@ -85,14 +110,18 @@ function announcement_delete($conn, $announcement_id) {
 
 // Announcements of the given classes, newest first. $classes: list of
 // ['subject_id', 'semester_id'] pairs (ints). $limit 0 = all.
-function announcements_for_classes($conn, array $classes, $limit = 0) {
+// $student_db_id > 0: only what that student may see (whole-class or sent
+// to them) and not past its end date.
+function announcements_for_classes($conn, array $classes, $limit = 0, $student_db_id = 0) {
     if (!$classes) {
         return [];
     }
     $where = implode(' OR ', array_map(fn($c) => '(a.subject_id = ' . (int)$c['subject_id'] . ' AND a.semester_id = ' . (int)$c['semester_id'] . ')', $classes));
     $sql = "SELECT a.*, sub.subject_code, sub.subject_name, TIMESTAMPDIFF(SECOND, a.created_at, NOW()) AS age
             FROM subject_announcements a JOIN subjects sub ON sub.id = a.subject_id
-            WHERE $where ORDER BY a.created_at DESC, a.id DESC" . ($limit > 0 ? ' LIMIT ' . (int)$limit : '');
+            WHERE ($where)" . ($student_db_id > 0 ? " AND (a.expires_on IS NULL OR a.expires_on >= CURDATE())
+              AND (a.audience = 'all' OR EXISTS (SELECT 1 FROM subject_announcement_recipients r WHERE r.announcement_id = a.id AND r.student_id = " . (int)$student_db_id . "))" : '') . "
+            ORDER BY a.is_pinned DESC, a.created_at DESC, a.id DESC" . ($limit > 0 ? ' LIMIT ' . (int)$limit : '');
     try {
         return mysqli_fetch_all(mysqli_query($conn, $sql), MYSQLI_ASSOC);
     } catch (mysqli_sql_exception $e) {
@@ -108,7 +137,7 @@ function student_announcements($conn, $student_db_id, $semester_id, $limit = 0) 
     mysqli_stmt_execute($stmt);
     $classes = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
     mysqli_stmt_close($stmt);
-    return announcements_for_classes($conn, $classes, $limit);
+    return announcements_for_classes($conn, $classes, $limit, $student_db_id);
 }
 
 // The list for students. $subject_link: show the subject code as a link
@@ -122,6 +151,7 @@ function render_announcements(array $items, $subject_link = true) {
                 <?php if ($subject_link): ?>
                     <a class="announcement-subject-pill" href="subject.php?id=<?php echo (int)$a['subject_id']; ?>#announcements" title="<?php echo h($a['subject_name']); ?>"><?php echo h($a['subject_code']); ?></a>
                 <?php endif; ?>
+                <?php if (!empty($a['is_pinned'])): ?><i class="bi bi-pin-angle-fill text-danger" title="Pinned" aria-label="Pinned"></i><?php endif; ?>
                 <strong class="announcement-title"><?php echo h($a['title']); ?></strong>
                 <?php if ($new): ?><span class="announcement-badge-new">New</span><?php endif; ?>
             </div>

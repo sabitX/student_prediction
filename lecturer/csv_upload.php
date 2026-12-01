@@ -14,6 +14,7 @@ $full_name  = $_SESSION['full_name'];
 $first_name = explode(' ', trim($full_name))[0];
 
 require '../includes/marks.php';
+require_once '../includes/lecturer_tools.php';
 
 $user_id      = (int)$_SESSION['user_id'];
 $success_rows = [];
@@ -174,6 +175,10 @@ if (isset($_POST['upload'])) {
                         continue;
                     }
                     $subject = ['id' => $class_by["$subject_code|$semester_id"]['subject_id'], 'subject_code' => $subject_code];
+                    if (marks_lock($conn, (int)$subject['id'], $semester_id)) {
+                        $error_rows[] = "$label: $subject_code final marks are submitted and locked — skipped.";
+                        continue;
+                    }
                     if (!is_enrolled($conn, (int)$student['id'], (int)$subject['id'], $semester_id)) {
                         $error_rows[] = "$label: student is not enrolled in $subject_code this semester — skipped.";
                         continue;

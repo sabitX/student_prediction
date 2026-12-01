@@ -5,6 +5,18 @@ require '../includes/semester.php';
 require '../includes/grading.php';
 require '../includes/audit.php';
 require '../includes/export.php';
+require '../includes/csrf.php';
+require_once '../includes/lecturer_tools.php';
+
+// Unlock a class's submitted marks so its lecturer can change them.
+if (isset($_POST['unlock_marks']) && csrf_verify() && preg_match('/^(\d+)-(\d+)$/', (string)$_POST['unlock_marks'], $um)) {
+    if (marks_set_lock($conn, (int)$um[1], (int)$um[2], 0, false)) {
+        audit_log($conn, 'Marks unlocked', "Subject id {$um[1]} | Semester id {$um[2]}");
+        set_page_notice('success', 'Marks unlocked. The lecturer can change them again.');
+    }
+    header('Location: reports.php');
+    exit();
+}
 
 // ── Reports: one row per class (a subject in one semester) ──────────────
 // Marks-entry progress (how many enrolled students have all four marks),
@@ -113,6 +125,12 @@ $q = $picked ? 'semester_id=' . $picked . '&' : '';
                             <td><?php echo $c['lecturers'] ? h($c['lecturers']) : '<span class="badge bg-warning text-dark">No lecturer</span>'; ?></td>
                             <td class="text-nowrap">
                                 <?php echo (int)$c['complete']; ?> of <?php echo (int)$c['enrolled']; ?> (<?php echo $c['pct_done']; ?>%)
+                                <?php if ($lk = marks_lock($conn, (int)$c['subject_id'], (int)$c['semester_id'])): ?>
+                                    <form method="POST" class="d-inline" onsubmit="return confirm('Unlock these marks so the lecturer can change them?');"><?php echo csrf_field(); ?>
+                                        <span class="badge bg-secondary" title="Submitted by <?php echo h($lk['locked_by_name'] ?? ''); ?>"><i class="bi bi-lock-fill"></i> Submitted</span>
+                                        <button type="submit" name="unlock_marks" value="<?php echo (int)$c['subject_id'] . '-' . (int)$c['semester_id']; ?>" class="btn btn-link btn-sm p-0 ms-1">Unlock</button>
+                                    </form>
+                                <?php endif; ?>
                                 <div class="progress entry-progress mt-1" role="img" aria-label="<?php echo $c['pct_done']; ?>% of marks entered"><div class="progress-bar <?php echo $c['pct_done'] >= 100 ? 'bg-success' : ($c['pct_done'] >= 50 ? 'bg-info' : 'bg-warning'); ?>" style="width:<?php echo $c['pct_done']; ?>%"></div></div>
                             </td>
                             <td class="text-center"><?php echo (int)$c['excellent']; ?></td>

@@ -3,6 +3,7 @@ require '../includes/session_check.php';
 require '../config/config.php';
 require '../includes/csrf.php';
 require '../includes/semester.php';
+require_once '../includes/lecturer_tools.php';
 require '../includes/academic_level.php';
 
 if (!isset($_SESSION['user_id']) || $_SESSION['role'] != 'lecturer') {
@@ -29,6 +30,7 @@ $selected_subject_id  = $sub_info ? $sub_info['subject_id'] : 0;
 $semester_id          = $sub_info ? $sub_info['semester_id'] : 0;
 $active_semester      = h($sub_info ? semester_label($sub_info) : 'No current class');
 $no_subjects_assigned = ($sub_info === null);
+$marks_locked = $sub_info ? marks_lock($conn, $selected_subject_id, $semester_id) : null;
 $students_data = [];
 $student_count = 0;
 $stats = ['Excellent' => 0, 'Pass' => 0, 'At Risk' => 0, 'Fail' => 0];
@@ -352,9 +354,23 @@ require '../includes/page_start.php';
                     <div style="color: #64748B; font-size: 0.9rem; font-weight: 500;">
                         <i class="bi bi-journal-code me-2"></i><?php echo h($sub_info['subject_code']); ?> — <?php echo h($sub_info['subject_name']); ?> · <?php echo h(level_label($sub_info['level_group'])); ?>
                     </div>
-                    <button type="submit" name="save_all" class="btn-save">
-                        <i class="bi bi-save2 me-2"></i>Save All Marks
-                    </button>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <label class="visually-hidden" for="gridSearch">Find a student</label>
+                        <input type="search" id="gridSearch" class="form-control form-control-sm" style="width:190px;" placeholder="Find name or ID">
+                        <label class="visually-hidden" for="gridSort">Sort by</label>
+                        <select id="gridSort" class="form-select form-select-sm" style="width:auto;">
+                            <option value="name">Sort: name</option><option value="total-desc">Total, high to low</option>
+                            <option value="total-asc">Total, low to high</option><option value="status">Status (worst first)</option>
+                        </select>
+                        <span id="changedCount" class="small text-warning-emphasis fw-semibold" aria-live="polite"></span>
+                        <?php if ($marks_locked): ?>
+                            <span class="badge bg-secondary p-2"><i class="bi bi-lock-fill me-1"></i>Final marks submitted <?php echo date('j M Y', strtotime($marks_locked['locked_at'])); ?>. Ask the admin office to unlock.</span>
+                        <?php else: ?>
+                        <button type="submit" name="save_all" class="btn-save">
+                            <i class="bi bi-save2 me-2"></i>Save All Marks
+                        </button>
+                        <?php endif; ?>
+                    </div>
                 </div>
 
                 <div class="table-responsive">
@@ -405,9 +421,9 @@ require '../includes/page_start.php';
                                     default     => 'bi-dash-circle'
                                 };
                             ?>
-                            <tr data-level="<?php echo h($row['academic_level']); ?>">
+                            <tr data-level="<?php echo h($row['academic_level']); ?>" data-name="<?php echo h(mb_strtolower($row['full_name'] . ' ' . $row['student_id'])); ?>">
                                 <td><?php echo $i++; ?></td>
-                                <td><a href="#" class="student-id"><?php echo h($row['student_id']); ?></a></td>
+                                <td><a href="student.php?id=<?php echo (int)$row['std_db_id']; ?>" class="student-id" title="Open this student's page"><?php echo h($row['student_id']); ?></a></td>
                                 <td class="student-name"><?php echo $student_name_esc; ?></td>
                                 <td class="text-center">
                                     <input type="text" inputmode="decimal" name="assignment_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($a); ?>" aria-label="Enter Assignment mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
@@ -421,11 +437,11 @@ require '../includes/page_start.php';
                                 <td class="text-center">
                                     <input type="text" inputmode="decimal" name="attendance_<?php echo $row['std_db_id']; ?>" class="mark-input" value="<?php echo h($t); ?>" aria-label="Enter Attendance mark for <?php echo $student_name_esc; ?>"> <span style="color:#64748B; font-size:0.78rem;">%</span>
                                 </td>
-                                <td class="text-center fw-bold" style="color: #1A3A5C;">
+                                <td class="text-center fw-bold row-total" style="color: #1A3A5C;">
                                     <?php echo $total !== '' ? number_format((float)$total,1).'%' : '—'; ?>
                                 </td>
                                 <td class="text-center">
-                                    <span class="status-pill <?php echo $pill_class; ?>">
+                                    <span class="status-pill row-status <?php echo $pill_class; ?>">
                                         <i class="bi <?php echo $pill_icon; ?>" aria-hidden="true"></i>
                                         <?php echo $status ? h($status) : 'Pending'; ?>
                                     </span>
@@ -447,6 +463,88 @@ require '../includes/page_start.php';
 ob_start();
 ?>
     <script>
+    // Live total and status, unsaved-changes warning, Enter moves down,
+    // search and sort. Same weights and bands as the server.
+    (function () {
+        const W = <?php echo json_encode($sub_info ? assessment_weights($conn, $selected_subject_id, $semester_id) : MARK_WEIGHTS); ?>;
+        const LOCKED = <?php echo $marks_locked ? 'true' : 'false'; ?>;
+        const form = document.querySelector('form[action*="save_marks"]') || document.querySelector('.mark-input')?.form;
+        if (!form) return;
+        const tbody = form.querySelector('tbody');
+        const parts = ['assignment', 'midterm', 'final_exam', 'attendance'];
+        const pills = { 'Excellent': ['pill-exc', 'bi-check-circle-fill'], 'Pass': ['pill-pass', 'bi-check-circle'],
+                        'At Risk': ['pill-risk', 'bi-exclamation-triangle-fill'], 'Fail': ['pill-fail', 'bi-x-circle-fill'] };
+        const rows = Array.from(tbody.querySelectorAll('tr[data-level]'));
+        rows.forEach((r, i) => r.dataset.order = i);
+
+        function recalc(row) {
+            const vals = parts.map(p => row.querySelector('input[name^="' + p + '_"]').value.trim());
+            const nums = vals.map(Number);
+            const totalCell = row.querySelector('.row-total'), pill = row.querySelector('.row-status');
+            let status = null, total = null;
+            if (vals.every(v => v !== '') && nums.every(n => !isNaN(n) && n >= 0 && n <= 100)) {
+                total = Math.round(parts.reduce((s, p, i) => s + nums[i] * W[p], 0) * 100) / 100;
+                status = total >= 80 ? 'Excellent' : total >= 60 ? 'Pass' : total >= 50 ? 'At Risk' : 'Fail';
+            }
+            row.dataset.total = total === null ? -1 : total;
+            row.dataset.status = status ? ['Fail', 'At Risk', 'Pass', 'Excellent'].indexOf(status) : 9;
+            if (totalCell) totalCell.textContent = total === null ? '—' : total.toFixed(1) + '%';
+            if (pill) {
+                const cls = status ? pills[status] : ['pill-none', 'bi-dash-circle'];
+                pill.className = 'status-pill row-status ' + cls[0];
+                pill.innerHTML = '<i class="bi ' + cls[1] + '" aria-hidden="true"></i> ' + (status || 'Pending');
+            }
+        }
+
+        let changed = new Set();
+        const counter = document.getElementById('changedCount');
+        rows.forEach(row => {
+            recalc(row);
+            row.querySelectorAll('.mark-input').forEach(inp => {
+                inp.dataset.saved = inp.value;
+                if (LOCKED) { inp.readOnly = true; inp.title = 'Final marks submitted: locked'; }
+                inp.addEventListener('input', () => {
+                    recalc(row);
+                    const dirty = Array.from(row.querySelectorAll('.mark-input')).some(i => i.value !== i.dataset.saved);
+                    dirty ? changed.add(row) : changed.delete(row);
+                    counter.textContent = changed.size ? changed.size + ' student' + (changed.size === 1 ? '' : 's') + ' changed, not saved' : '';
+                });
+                // Enter: same mark, next visible student (like a spreadsheet)
+                inp.addEventListener('keydown', e => {
+                    if (e.key !== 'Enter') return;
+                    e.preventDefault();
+                    const col = parts.find(p => inp.name.startsWith(p + '_'));
+                    let next = row.nextElementSibling;
+                    while (next && (next.style.display === 'none' || !next.dataset.level)) next = next.nextElementSibling;
+                    const target = next && next.querySelector('input[name^="' + col + '_"]');
+                    if (target) { target.focus(); target.select(); }
+                });
+            });
+        });
+        let submitting = false;
+        form.addEventListener('submit', () => { submitting = true; });
+        window.addEventListener('beforeunload', e => {
+            if (changed.size && !submitting) { e.preventDefault(); e.returnValue = ''; }
+        });
+
+        // Search and sort
+        const search = document.getElementById('gridSearch'), sort = document.getElementById('gridSort');
+        search && search.addEventListener('input', () => {
+            const q = search.value.trim().toLowerCase();
+            rows.forEach(r => r.classList.toggle('d-none', q !== '' && !r.dataset.name.includes(q)));
+        });
+        sort && sort.addEventListener('change', () => {
+            const key = sort.value;
+            const sorted = rows.slice().sort((a, b) =>
+                key === 'total-desc' ? b.dataset.total - a.dataset.total :
+                key === 'total-asc'  ? (a.dataset.total < 0) - (b.dataset.total < 0) || a.dataset.total - b.dataset.total :
+                key === 'status'     ? a.dataset.status - b.dataset.status || a.dataset.order - b.dataset.order :
+                a.dataset.order - b.dataset.order);
+            const tail = document.getElementById('noLevelMatch');
+            sorted.forEach(r => tbody.insertBefore(r, tail));
+        });
+    })();
+
     // Academic-level filter tabs — purely client-side visibility toggling.
     // Rows (and the mark inputs inside them) stay in the DOM at all times,
     // so switching tabs back and forth never loses anything the lecturer

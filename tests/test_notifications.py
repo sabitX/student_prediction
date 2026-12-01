@@ -93,8 +93,8 @@ try:
     sid = sql(f"SELECT session_id FROM mentorship_sessions WHERE mentee_id={stu} AND mentor_id={lec}")
     n = notes(lec)
     check('lecturer told about the mentoring request', sid and n[0][0] == 'mentoring' and 'New mentoring request' in n[0][1], n[:1])
-    page = lect.get(f'{B}/lecturer/lecturer_dashboard.php')
-    lect.post(f'{B}/lecturer/lecturer_dashboard.php', data={'csrf_token': csrf(page.text), 'session_action': 'approve', 'sid': sid})
+    page = lect.get(f'{B}/lecturer/mentoring.php')
+    lect.post(f'{B}/lecturer/mentoring.php', data={'csrf_token': csrf(page.text), 'session_action': 'approve', 'sid': sid})
     n = notes(stu_user)
     check('student told the session was approved', n and n[0][0] == 'mentoring' and 'approved' in n[0][1], n[:1])
 

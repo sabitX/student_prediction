@@ -14,13 +14,35 @@ $first_name = explode(' ', trim($full_name))[0];
 $initials   = strtoupper(substr($first_name, 0, 1) . substr(explode(' ', trim($full_name))[1] ?? '', 0, 1));
 $active_semester = h(current_intake_summary($conn) ?? implode(' · ', array_map('semester_label', active_semesters($conn))));
 
-// ── SECURE QUERY: AUDIT LOGS ─────────────────────────────────────────────
-$stmt_logs = mysqli_prepare($conn, "SELECT action, details, created_at FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 200");
-mysqli_stmt_bind_param($stmt_logs, "i", $user_id);
+// ── SECURE QUERY: AUDIT LOGS (own entries; optional date range, action,
+// text search; ?csv=1 downloads the same list) ───────────────────────────
+$valid_date = fn($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : '';
+$f_from   = $valid_date($_GET['from'] ?? '');
+$f_to     = $valid_date($_GET['to'] ?? '');
+$f_action = is_string($_GET['action'] ?? null) ? mb_substr(trim($_GET['action']), 0, 100) : '';
+$f_q      = is_string($_GET['q'] ?? null) ? mb_substr(trim($_GET['q']), 0, 100) : '';
+$where = "user_id = ?"; $types = "i"; $args = [(int)$user_id];
+if ($f_from !== '')   { $where .= " AND created_at >= ?"; $types .= "s"; $args[] = "$f_from 00:00:00"; }
+if ($f_to !== '')     { $where .= " AND created_at <= ?"; $types .= "s"; $args[] = "$f_to 23:59:59"; }
+if ($f_action !== '') { $where .= " AND action = ?"; $types .= "s"; $args[] = $f_action; }
+if ($f_q !== '')      { $where .= " AND details LIKE ?"; $types .= "s"; $args[] = '%' . addcslashes($f_q, '%_\\') . '%'; }
+$is_csv = isset($_GET['csv']);
+$stmt_logs = mysqli_prepare($conn, "SELECT action, details, created_at FROM audit_logs WHERE $where ORDER BY created_at DESC LIMIT " . ($is_csv ? 5000 : 200));
+mysqli_stmt_bind_param($stmt_logs, $types, ...$args);
 mysqli_stmt_execute($stmt_logs);
 $logs = mysqli_stmt_get_result($stmt_logs);
 $log_count = mysqli_num_rows($logs);
 mysqli_stmt_close($stmt_logs);
+if ($is_csv) {
+    require '../includes/export.php';
+    csv_download('my_audit_trail_' . date('Y-m-d') . '.csv', ['Date & Time', 'Action', 'Details'],
+                 array_map(fn($r) => [$r['created_at'], $r['action'], $r['details']], mysqli_fetch_all($logs, MYSQLI_ASSOC)));
+}
+$stmt_act = mysqli_prepare($conn, "SELECT DISTINCT action FROM audit_logs WHERE user_id = ? ORDER BY action");
+mysqli_stmt_bind_param($stmt_act, "i", $user_id);
+mysqli_stmt_execute($stmt_act);
+$action_list = array_column(mysqli_fetch_all(mysqli_stmt_get_result($stmt_act), MYSQLI_ASSOC), 'action');
+mysqli_stmt_close($stmt_act);
 ?>
 <?php
 // Shared head, topbar and sidebar (includes/page_start.php); only this
@@ -68,6 +90,20 @@ require '../includes/page_start.php';
                 <i class="bi bi-calendar3"></i> <?php echo $active_semester; ?>
             </div>
         </div>
+
+        <form method="GET" class="dashboard-card row g-2 align-items-end mx-0">
+            <div class="col-6 col-md-2"><label class="form-label small" for="f_from">From</label><input type="date" class="form-control form-control-sm" id="f_from" name="from" value="<?php echo h($f_from); ?>"></div>
+            <div class="col-6 col-md-2"><label class="form-label small" for="f_to">To</label><input type="date" class="form-control form-control-sm" id="f_to" name="to" value="<?php echo h($f_to); ?>"></div>
+            <div class="col-md-3"><label class="form-label small" for="f_action">Action</label>
+                <select class="form-select form-select-sm" id="f_action" name="action"><option value="">All actions</option>
+                    <?php foreach ($action_list as $act): ?><option <?php echo $act === $f_action ? 'selected' : ''; ?>><?php echo h($act); ?></option><?php endforeach; ?>
+                </select></div>
+            <div class="col-md-3"><label class="form-label small" for="f_q">Details contain</label><input type="search" class="form-control form-control-sm" id="f_q" name="q" value="<?php echo h($f_q); ?>" placeholder="e.g. a student ID"></div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary-custom flex-fill">Filter</button>
+                <button type="submit" name="csv" value="1" class="btn btn-sm btn-outline-secondary" title="Download as CSV"><i class="bi bi-download"></i><span class="visually-hidden">Download CSV</span></button>
+            </div>
+        </form>
 
         <div class="dashboard-card">
             <div class="card-header-title">
