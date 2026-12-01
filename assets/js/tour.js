@@ -87,6 +87,15 @@
         }
     };
 
+    // One journey through the main pages; the last step of each page
+    // offers the next page, which opens with ?tour=1 and carries on.
+    var JOURNEY = {
+        student:  [['student_dashboard', 'Dashboard'], ['predict', 'What-If Calculator'], ['mentorship', 'Mentorship'], ['transcript', 'Transcript'], ['profile', 'My Details']],
+        lecturer: [['lecturer_dashboard', 'Dashboard'], ['my_classes', 'My Classes'], ['mentoring', 'Mentoring'], ['announcements', 'Announcements'], ['audit_trail', 'Audit Trail']]
+    }[role] || [];
+    var jpos = JOURNEY.map(function (j) { return j[0]; }).indexOf(page);
+    var nextPage = jpos > -1 && jpos < JOURNEY.length - 1 ? JOURNEY[jpos + 1] : null;
+    var forced = /[?&]tour=1/.test(location.search);
     var steps = (T[role] || {})[page];
     if (!steps) { btn.hidden = true; return; }
     var key = 'spts-tour:' + user + ':' + page;
@@ -113,13 +122,14 @@
             var r = target.getBoundingClientRect(), pad = 6;
             hole.style.cssText = 'top:' + (r.top - pad) + 'px;left:' + (r.left - pad) + 'px;width:' + (r.width + pad * 2) + 'px;height:' + (Math.min(r.height, window.innerHeight - 40) + pad * 2) + 'px';
             hole.classList.remove('tour-hole-none');
+            hole.classList.remove('tour-pulse'); void hole.offsetWidth; hole.classList.add('tour-pulse');
             var bw = Math.min(340, window.innerWidth - 24), bh = box.offsetHeight;
             var top = r.bottom + 14 + bh < window.innerHeight ? r.bottom + 14 : Math.max(12, r.top - bh - 14);
             if (r.height > window.innerHeight - 200) top = window.innerHeight - bh - 20;
             var left = Math.min(Math.max(12, r.left), window.innerWidth - bw - 12);
             box.style.cssText = 'top:' + top + 'px;left:' + left + 'px;width:' + bw + 'px';
         } else {
-            hole.classList.add('tour-hole-none');
+            hole.classList.add('tour-hole-none'); hole.classList.remove('tour-pulse');
             box.style.cssText = 'top:50%;left:50%;transform:translate(-50%,-50%);width:' + Math.min(380, window.innerWidth - 24) + 'px';
         }
     }
@@ -127,10 +137,11 @@
         var s = steps[i];
         box.innerHTML = '<div class="tour-step">' + (i + 1) + ' of ' + steps.length + '</div>' +
             '<h2 class="tour-title" id="tourTitle"></h2><p class="tour-text"></p>' +
+            (jpos > -1 ? '<div class="tour-journey"><span style="width:' + Math.round(((jpos + (i + 1) / steps.length) / JOURNEY.length) * 100) + '%"></span></div><div class="tour-journey-label">Tour of SPTS: page ' + (jpos + 1) + ' of ' + JOURNEY.length + '</div>' : '') +
             '<div class="tour-dots">' + steps.map(function (_, n) { return '<span class="' + (n === i ? 'on' : '') + '"></span>'; }).join('') + '</div>' +
             '<div class="tour-actions"><button type="button" class="tour-skip">Skip tour</button><span>' +
             (i > 0 ? '<button type="button" class="tour-back">Back</button>' : '') +
-            '<button type="button" class="tour-next">' + (i === steps.length - 1 ? 'Got it' : 'Next') + '</button></span></div>';
+            '<button type="button" class="tour-next">' + (i < steps.length - 1 ? 'Next' : nextPage ? 'Next: ' + nextPage[1] + ' \u2192' : jpos > -1 ? 'Finish tour' : 'Got it') + '</button></span></div>';
         box.querySelector('.tour-title').textContent = s[1];
         box.querySelector('.tour-text').textContent = s[2];
         box.querySelector('.tour-skip').onclick = function () { close(); };
@@ -141,9 +152,26 @@
     }
     function go(d) {
         i += d;
-        if (i >= steps.length) return close();
+        if (i >= steps.length) {
+            close();
+            if (nextPage) location.href = nextPage[0] + '.php?tour=1';
+            else if (jpos === JOURNEY.length - 1) celebrate();
+            return;
+        }
         if (i < 0) i = 0;
         render();
+    }
+    function celebrate() {
+        var c = document.createElement('div');
+        c.className = 'tour-box tour-done'; c.setAttribute('role', 'status');
+        c.style.cssText = 'top:50%;left:50%;transform:translate(-50%,-50%);width:' + Math.min(360, window.innerWidth - 24) + 'px';
+        c.innerHTML = '<div class="tour-done-icon"><i class="bi bi-patch-check-fill"></i></div><h2 class="tour-title">You\'re all set!</h2>' +
+            '<p class="tour-text">That\'s the tour. Press the <strong>?</strong> button on any page to see its tips again.</p>' +
+            '<div class="tour-actions"><span></span><button type="button" class="tour-next">Start using SPTS</button></div>';
+        document.body.appendChild(c);
+        c.querySelector('.tour-next').onclick = function () { c.remove(); };
+        c.querySelector('.tour-next').focus();
+        try { localStorage.setItem('spts-tour-done:' + user, '1'); } catch (e) {}
     }
     function start() {
         if (box) return;
@@ -160,5 +188,9 @@
     btn.addEventListener('click', start);
     var seen = false;
     try { seen = localStorage.getItem(key) === '1'; } catch (e) {}
-    if (!seen) setTimeout(start, 600);
+    var done = false;
+    try { done = localStorage.getItem('spts-tour-done:' + user) === '1'; } catch (e) {}
+    if (!done) btn.classList.add('tour-btn-new');   // gentle pulse until the full tour is finished
+    if (forced) history.replaceState(null, '', location.pathname + location.search.replace(/([?&])tour=1(&|$)/, '$1').replace(/[?&]$/, ''));
+    if (!seen || forced) setTimeout(start, forced ? 300 : 600);
 })();

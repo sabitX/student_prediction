@@ -560,7 +560,7 @@ ob_start();
     </div>
 </div>
 
-<?php require '../includes/onboarding.php'; ?>
+
 <script>
 document.getElementById('cqiModal').addEventListener('show.bs.modal', function (e) {
     const d = e.relatedTarget.dataset;

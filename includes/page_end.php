@@ -6,7 +6,7 @@
 <script src="../assets/js/theme-toggle.js?v=2"></script>
 <script src="../assets/js/app.js?v=5"></script>
 <script src="../assets/js/notifications.js?v=1"></script>
-<script src="../assets/js/tour.js?v=1"></script>
+<script src="../assets/js/tour.js?v=2"></script>
 <?php echo $page_scripts ?? ''; ?>
 </body>
 </html>

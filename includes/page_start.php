@@ -45,7 +45,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/tour.css?v=1" rel="stylesheet">
+    <link href="../assets/css/tour.css?v=2" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
@@ -175,7 +175,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <main class="main-content">
         <?php if (empty($page_h1_shown)): ?><h1 class="visually-hidden"><?php echo h($page_title); ?></h1><?php endif; ?>
         <?php // First sign-in: a one-time welcome with where things are (flag set in auth/login.php).
-        if (!empty($_SESSION['first_login']) && empty($_SESSION['must_change_password'])):
+        if (!empty($_SESSION['first_login']) && empty($_SESSION['must_change_password']) && $_SESSION['role'] === 'admin'):
             unset($_SESSION['first_login']);
             $welcome_tips = [
                 'student'  => ['Your dashboard lists every subject with live marks and status.', 'Open a subject to see its breakdown, set a grade target and use the What-If Calculator.', 'Early warnings and announcements appear under the bell; book your mentor from Mentorship.'],

@@ -492,7 +492,7 @@ require '../includes/page_start.php';
 // Modals and page scripts: page_end.php prints them after Bootstrap.
 ob_start();
 ?>
-<?php require '../includes/onboarding.php'; ?>
+
 <?php $progress_script = progress_chart_script($history, 'progressChart'); ?>
 <?php if ($plo_has_data || $progress_script): ?>
 <script src="../assets/vendor/chartjs/chart.umd.min.js"></script>

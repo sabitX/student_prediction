@@ -75,13 +75,7 @@ if ($sidebar_role === 'admin') {
             <?php endif; ?>
         </a>
     <?php endforeach; ?>
-    <?php if (in_array($sidebar_role, ['lecturer', 'student'], true)): ?>
-        <!-- Reopens the first-login guide (includes/onboarding.php). -->
-        <a href="../<?php echo $sidebar_role; ?>/<?php echo $sidebar_role; ?>_dashboard.php?guide=1" class="nav-item mt-4">
-            <i class="bi bi-question-circle"></i> Getting Started
-        </a>
-    <?php endif; ?>
-    <a href="../auth/change_password.php" class="nav-item<?php echo in_array($sidebar_role, ['lecturer', 'student'], true) ? '' : ' mt-4'; ?>">
+    <a href="../auth/change_password.php" class="nav-item mt-4">
         <i class="bi bi-shield-lock"></i> Change Password
     </a>
     <!-- Logout is a CSRF-protected POST so another site can't sign users out. -->
