@@ -51,19 +51,10 @@ mysqli_stmt_execute($stmt_perf);
 $rows = mysqli_fetch_all(mysqli_stmt_get_result($stmt_perf), MYSQLI_ASSOC);
 mysqli_stmt_close($stmt_perf);
 
-// Summary stats only count subjects that have a final score. A real score
-// of 0 counts (it used to be ignored, and "Lowest" defaulted to 100%).
+// This semester: subjects taken, and how many are finished and passed
+// (a result exists only once all four marks are in).
 $total_subjects = count($rows);
-$scores = [];
-foreach ($rows as $row) {
-    if ($row['total_score'] !== null) {
-        $scores[] = (float)$row['total_score'];
-    }
-}
-$graded_count = count($scores);
-$avg_score    = $graded_count ? number_format(array_sum($scores) / $graded_count, 2) . '%' : '—';
-$best_score   = $graded_count ? number_format(max($scores), 2) . '%' : '—';
-$worst_score  = $graded_count ? number_format(min($scores), 2) . '%' : '—';
+$passed_now     = count(array_filter($rows, fn($r) => $r['total_score'] !== null && $r['result_status'] !== 'Fail'));
 
 // Mid-semester outlook: subjects with some marks but no final exam yet
 // (includes/early_warning.php), keyed by subject.
@@ -84,9 +75,35 @@ $history = student_semester_history($conn, $student_db_id);
 $plo_attainment = obe_student_plo($conn, $student_db_id);
 $plo_has_data   = count(array_filter(array_column($plo_attainment, 'score'), fn($s) => $s !== null)) > 0;
 
-// Mark cell: "—" when that component hasn't been assessed yet.
+// Summary boxes: CGPA so far, credits earned (passed subjects, every
+// semester), and the next mentoring session.
+$graded_history = array_values(array_filter($history, fn($h) => $h['cgpa'] !== null));
+$cgpa           = $graded_history ? $graded_history[count($graded_history) - 1]['cgpa'] : null;
+$credits_earned = 0.0;
+foreach ($history as $h) {
+    foreach ($h['subjects'] as $s) {
+        if ($s['total'] !== null && $s['status'] !== 'Fail') $credits_earned += $s['credits'];
+    }
+}
+
+// Subjects to get help with now, and the next booked session (includes/student_help.php).
+require '../includes/student_help.php';
+$attention    = student_attention($conn, $student_db_id, $semester_id);
+$next_session = student_next_session($conn, $student_db_id);
+
+// The latest announcements from this semester's lecturers (includes/announcements.php).
+require '../includes/announcements.php';
+const DASHBOARD_ANNOUNCEMENTS = 4;
+$announcements = student_announcements($conn, $student_db_id, $semester_id, DASHBOARD_ANNOUNCEMENTS + 1);
+$more_announcements = count($announcements) > DASHBOARD_ANNOUNCEMENTS;
+$announcements = array_slice($announcements, 0, DASHBOARD_ANNOUNCEMENTS);
+
+// Marks a subject is still waiting for, by name.
+const COMPONENT_NAMES = ['assignment' => 'Assignment', 'midterm' => 'Midterm', 'final_exam' => 'Final exam', 'attendance' => 'Attendance'];
+
+// Mark cell: "Not marked yet" when that component hasn't been assessed.
 function mark_cell($v) {
-    return $v === null ? '<span class="text-muted">—</span>' : h(rtrim(rtrim($v, '0'), '.')) . '%';
+    return $v === null ? '<span class="not-marked">Not marked yet</span>' : h(rtrim(rtrim($v, '0'), '.')) . '%';
 }
 ?>
 <?php
@@ -140,6 +157,19 @@ $page_styles     = <<<'CSS'
             font-size: 1.3rem;
         }
 
+        .stat-of { font-size: 1rem; font-weight: 700; color: #55606B; }
+        .stat-sub { font-size: 0.75rem; color: #55606B; margin-top: 2px; }
+        a.stat-card-link { text-decoration: none; transition: border-color 0.15s; }
+        a.stat-card-link:hover { border-color: #0D7377; }
+        .waiting-for { font-size: 0.72rem; color: #55606B; margin-top: 4px; }
+        .subject-link { color: #1A3A5C; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+        .subject-link .bi { font-size: 0.75rem; color: #0D7377; transition: transform 0.15s; }
+        .subject-link:hover { color: #0D7377; text-decoration: underline; }
+        .subject-link:hover .bi { transform: translateX(2px); }
+        [data-bs-theme="dark"] .subject-link { color: #E2E8F0 !important; }
+        [data-bs-theme="dark"] .subject-link .bi, [data-bs-theme="dark"] .subject-link:hover { color: #5FD4D8 !important; }
+        [data-bs-theme="dark"] .stat-of, [data-bs-theme="dark"] .stat-sub,
+        [data-bs-theme="dark"] .waiting-for { color: #A8B3C2 !important; }
         .stat-value {
             font-size: 1.6rem;
             font-weight: 800;
@@ -171,6 +201,13 @@ require '../includes/page_start.php';
 ?>
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
 
+    <?php if ($attention): ?>
+    <!-- Needs your attention: at-risk and failed subjects, with one-click help -->
+    <section class="mb-4" aria-label="Needs your attention">
+        <?php render_student_attention($attention); ?>
+    </section>
+    <?php endif; ?>
+
     <!-- Profile + Summary Row -->
     <div class="row g-4 mb-4">
         <!-- Profile Card -->
@@ -201,46 +238,175 @@ require '../includes/page_start.php';
             </div>
         </div>
 
-        <!-- Stat Cards -->
+        <!-- Stat Cards: CGPA, credits, this semester, next mentoring -->
         <div class="col-md-7">
             <div class="row g-3 h-100">
                 <div class="col-6 col-sm-3">
                     <div class="stat-card d-flex flex-column align-items-center justify-content-center">
+                        <div class="icon-wrap" style="background:#E0F4F4; color:#0D7377;">
+                            <i class="bi bi-mortarboard-fill"></i>
+                        </div>
+                        <div class="stat-value"><?php echo $cgpa === null ? '—' : number_format($cgpa, 2); ?></div>
+                        <div class="stat-label">CGPA</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="stat-card d-flex flex-column align-items-center justify-content-center">
                         <div class="icon-wrap" style="background:#EAF4FB; color:#2563EB;">
+                            <i class="bi bi-award-fill"></i>
+                        </div>
+                        <div class="stat-value"><?php echo rtrim(rtrim(number_format($credits_earned, 1), '0'), '.'); ?></div>
+                        <div class="stat-label">Credits earned</div>
+                    </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                    <div class="stat-card d-flex flex-column align-items-center justify-content-center">
+                        <div class="icon-wrap" style="background:#FFF8E1; color:#B45309;">
                             <i class="bi bi-journal-check"></i>
                         </div>
-                        <div class="stat-value"><?php echo $total_subjects; ?></div>
-                        <div class="stat-label">Subjects</div>
+                        <div class="stat-value"><?php echo $passed_now; ?> <span class="stat-of">/ <?php echo $total_subjects; ?></span></div>
+                        <div class="stat-label">Passed this semester</div>
                     </div>
                 </div>
                 <div class="col-6 col-sm-3">
-                    <div class="stat-card d-flex flex-column align-items-center justify-content-center">
-                        <div class="icon-wrap" style="background:#E0F4F4; color:#0D7377;">
-                            <i class="bi bi-bar-chart-fill"></i>
+                    <a class="stat-card stat-card-link d-flex flex-column align-items-center justify-content-center" href="mentorship.php">
+                        <div class="icon-wrap" style="background:#F1ECFB; color:#6D28D9;">
+                            <i class="bi bi-calendar-event-fill"></i>
                         </div>
-                        <div class="stat-value"><?php echo $avg_score; ?></div>
-                        <div class="stat-label">Average</div>
-                    </div>
-                </div>
-                <div class="col-6 col-sm-3">
-                    <div class="stat-card d-flex flex-column align-items-center justify-content-center">
-                        <div class="icon-wrap" style="background:#FFF8E1; color:#D4A017;">
-                            <i class="bi bi-trophy-fill"></i>
-                        </div>
-                        <div class="stat-value"><?php echo $best_score; ?></div>
-                        <div class="stat-label">Best Score</div>
-                    </div>
-                </div>
-                <div class="col-6 col-sm-3">
-                    <div class="stat-card d-flex flex-column align-items-center justify-content-center">
-                        <div class="icon-wrap" style="background:#FCE8E8; color:#DC3545;">
-                            <i class="bi bi-graph-down-arrow"></i>
-                        </div>
-                        <div class="stat-value"><?php echo $worst_score; ?></div>
-                        <div class="stat-label">Lowest Score</div>
-                    </div>
+                        <?php if ($next_session): $ns_time = strtotime($next_session['session_date']); ?>
+                            <div class="stat-value"><?php echo date('j M', $ns_time); ?></div>
+                            <div class="stat-label">Next mentoring, <?php echo date('g:i A', $ns_time); ?></div>
+                            <div class="stat-sub"><?php echo h($next_session['subject_code']); ?> · <?php echo h($next_session['status']); ?></div>
+                        <?php else: ?>
+                            <div class="stat-value">—</div>
+                            <div class="stat-label">No mentoring booked</div>
+                            <div class="stat-sub">Book a lecturer</div>
+                        <?php endif; ?>
+                    </a>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- This semester's results (first: what students check most) -->
+    <div class="mb-4">
+    <div class="dashboard-card p-0 overflow-hidden">
+        <div class="p-4 border-bottom">
+            <div class="card-header-title mb-0">
+                <i class="bi bi-clipboard-data text-primary"></i>
+                My Results This Semester — <?php echo $active_semester; ?>
+            </div>
+        </div>
+
+        <?php if (count($rows) > 0): ?>
+        <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead class="table-custom-header">
+                <tr>
+                    <th class="ps-4">Subject</th>
+                    <th class="text-center">Assignment</th>
+                    <th class="text-center">Midterm</th>
+                    <th class="text-center">Final Exam</th>
+                    <th class="text-center">Attendance</th>
+                    <th style="min-width:180px;">Total Score</th>
+                    <th class="text-center pe-4">Result</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($rows as $row):
+                    $has_score = $row['total_score'] !== null;
+                    $score  = (float)$row['total_score'];
+                    $status = $row['result_status'] ?? 'Pending';
+                    
+                    // Soft status badge and muted bar colour (includes/grading.php)
+                    $badge     = status_badge_class($status);
+                    $bar_color = status_hex_color($status);
+                ?>
+                <tr>
+                    <td class="ps-4">
+                        <a class="subject-link" href="subject.php?id=<?php echo (int)$row['subject_id']; ?>" title="Open <?php echo h($row['subject_code']); ?>: marks, what's still to come, outcomes and announcements">
+                            <strong><?php echo h($row['subject_code']); ?></strong><i class="bi bi-chevron-right" aria-hidden="true"></i></a><br>
+                        <span class="text-muted" style="font-size:0.8rem;"><?php echo h($row['subject_name']); ?></span>
+                        <div>
+                        <?php foreach ($outcomes[(int)$row['subject_id']] ?? [] as $clo):
+                            $clo_score = obe_clo_score($row, $clo);
+                            if ($clo_score === null) {
+                                [$pill, $mark, $state] = [status_badge_class(null), '', 'not assessed yet'];
+                            } elseif ($clo_score >= $clo['threshold']) {
+                                [$pill, $mark, $state] = [status_badge_class('Excellent'), ' ✓', 'attained (' . ew_pct($clo_score) . ')'];
+                            } else {
+                                [$pill, $mark, $state] = [status_badge_class('At Risk'), ' ✗', 'not attained (' . ew_pct($clo_score) . ', needs ' . ew_pct($clo['threshold']) . ')'];
+                            }
+                        ?>
+                            <span class="<?php echo $pill; ?> clo-pill" title="<?php echo h(obe_clo_label($clo) . ' — ' . $state); ?>"><?php echo h($clo['clo_code'] . $mark); ?></span>
+                        <?php endforeach; ?>
+                        </div>
+                    </td>
+                    <?php $row_weights = row_weights($row);
+                    foreach (['assignment', 'midterm', 'final_exam', 'attendance'] as $component): ?>
+                    <td class="text-center">
+                        <?php echo mark_cell($row[$component]); ?>
+                        <div class="text-muted" style="font-size:0.7rem;" title="Weight of this component in <?php echo h($row['subject_code']); ?>">×<?php echo weight_pct($row_weights[$component]); ?></div>
+                    </td>
+                    <?php endforeach; ?>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1" style="height:10px; border-radius:6px; background:#F1F5F9;">
+                                <div class="progress-bar"
+                                     role="progressbar"
+                                     data-width="<?php echo min($score, 100); ?>"
+                                     style="width:0%; background:<?php echo $bar_color; ?>; border-radius:6px;">
+                                </div>
+                            </div>
+                            <span class="fw-bold" style="min-width:48px; color:#1A3A5C; font-size:0.9rem;">
+                                <?php echo $has_score ? number_format($score,1).'%' : '—'; ?>
+                            </span>
+                        </div>
+                    </td>
+                    <td class="text-center pe-4">
+                        <span class="<?php echo $badge; ?>">
+                            <?php echo h($status); ?>
+                        </span>
+                        <?php if (!$has_score && isset($outlook[(int)$row['subject_id']])):
+                            $a = $outlook[(int)$row['subject_id']]['analysis']; ?>
+                            <div class="text-muted mt-1" style="font-size:0.72rem;">Projected <?php echo ew_pct($a['projected']); ?></div>
+                        <?php endif; ?>
+                        <?php if (!$has_score):
+                            $waiting = array_keys(array_filter(COMPONENT_NAMES, fn($n, $c) => $row[$c] === null, ARRAY_FILTER_USE_BOTH)); ?>
+                            <div class="waiting-for">Waiting for: <?php echo h(implode(', ', array_map(fn($c) => COMPONENT_NAMES[$c], $waiting))); ?></div>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <p class="px-4 py-3 mb-0 border-top" style="font-size:0.78rem; color:#55606B;">
+            Select a subject code to open its page: every mark and weight, what's still to come, and the final exam mark each grade needs.
+            <?php if ($outcomes): ?><strong>CLO chips</strong> are the course outcomes each subject tests: ✓ attained, ✗ not attained yet. Point at a chip (or tap and hold) for its details.<?php endif; ?>
+        </p>
+        <?php else: ?>
+            <div class="p-4">
+                <div class="alert alert-info d-flex align-items-center gap-2 m-0" style="background:#EAF4FB; border-color:#BAE6FD; color:#0369A1;">
+                    <i class="bi bi-info-circle-fill"></i>
+                    You are not enrolled in any subjects for <?php echo $active_semester; ?> yet. Contact the admin office if this is wrong.
+                </div>
+            </div>
+        <?php endif; ?>
+    </div>
+    </div>
+    <!-- Announcements from this semester's lecturers -->
+    <div class="mb-4">
+        <div class="dashboard-card" id="announcements">
+            <div class="card-header-title"><i class="bi bi-megaphone text-primary"></i>Announcements</div>
+            <?php if ($announcements): ?>
+                <?php render_announcements($announcements); ?>
+                <?php if ($more_announcements): ?>
+                    <p class="mb-0 mt-3" style="font-size:0.82rem;">Older announcements are on each subject's page.</p>
+                <?php endif; ?>
+            <?php else: ?>
+                <p class="text-muted mb-0" style="font-size:0.88rem;">No announcements from your lecturers this semester yet. When they post one, it shows here and in the bell.</p>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -253,7 +419,7 @@ require '../includes/page_start.php';
             <div class="dashboard-card">
                 <div class="card-header-title">
                     <i class="bi bi-bullseye text-primary"></i>
-                    Programme Learning Outcomes
+                    Skills You're Building
                 </div>
                 <?php if ($plo_has_data): ?>
                     <div style="position:relative; height:280px;">
@@ -265,7 +431,8 @@ require '../includes/page_start.php';
                         <?php endforeach; ?>
                     </div>
                     <p class="text-muted mb-0 mt-2" style="font-size:0.78rem;">
-                        Your average score on the course outcomes linked to each PLO, across all semesters. The dashed line is the score needed to attain it.
+                        Your programme builds these four skills (Programme Learning Outcomes, or PLOs). Each subject tests parts of them, called course outcomes (CLOs).
+                        Your score for a skill is your average on those parts, across all semesters. Reach the dashed line to attain it.
                     </p>
                 <?php else: ?>
                     <div class="empty-state">
@@ -319,102 +486,6 @@ require '../includes/page_start.php';
         </div>
     </div>
 
-    <!-- Performance Table -->
-    <div class="dashboard-card p-0 overflow-hidden">
-        <div class="p-4 border-bottom">
-            <div class="card-header-title mb-0">
-                <i class="bi bi-clipboard-data text-primary"></i>
-                Official Performance Results — <?php echo $active_semester; ?>
-            </div>
-        </div>
-
-        <?php if (count($rows) > 0): ?>
-        <div class="table-responsive">
-        <table class="table table-hover mb-0">
-            <thead class="table-custom-header">
-                <tr>
-                    <th class="ps-4">Subject</th>
-                    <th class="text-center">Assignment</th>
-                    <th class="text-center">Midterm</th>
-                    <th class="text-center">Final Exam</th>
-                    <th class="text-center">Attendance</th>
-                    <th style="min-width:180px;">Total Score</th>
-                    <th class="text-center pe-4">Result</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($rows as $row):
-                    $has_score = $row['total_score'] !== null;
-                    $score  = (float)$row['total_score'];
-                    $status = $row['result_status'] ?? 'Pending';
-                    
-                    // Soft status badge and muted bar colour (includes/grading.php)
-                    $badge     = status_badge_class($status);
-                    $bar_color = status_hex_color($status);
-                ?>
-                <tr>
-                    <td class="ps-4">
-                        <strong style="color:#1A3A5C;"><?php echo h($row['subject_code']); ?></strong><br>
-                        <span class="text-muted" style="font-size:0.8rem;"><?php echo h($row['subject_name']); ?></span>
-                        <div>
-                        <?php foreach ($outcomes[(int)$row['subject_id']] ?? [] as $clo):
-                            $clo_score = obe_clo_score($row, $clo);
-                            if ($clo_score === null) {
-                                [$pill, $mark, $state] = [status_badge_class(null), '', 'not assessed yet'];
-                            } elseif ($clo_score >= $clo['threshold']) {
-                                [$pill, $mark, $state] = [status_badge_class('Excellent'), ' ✓', 'attained (' . ew_pct($clo_score) . ')'];
-                            } else {
-                                [$pill, $mark, $state] = [status_badge_class('At Risk'), ' ✗', 'not attained (' . ew_pct($clo_score) . ', needs ' . ew_pct($clo['threshold']) . ')'];
-                            }
-                        ?>
-                            <span class="<?php echo $pill; ?> clo-pill" title="<?php echo h(obe_clo_label($clo) . ' — ' . $state); ?>"><?php echo h($clo['clo_code'] . $mark); ?></span>
-                        <?php endforeach; ?>
-                        </div>
-                    </td>
-                    <?php $row_weights = row_weights($row);
-                    foreach (['assignment', 'midterm', 'final_exam', 'attendance'] as $component): ?>
-                    <td class="text-center">
-                        <?php echo mark_cell($row[$component]); ?>
-                        <div class="text-muted" style="font-size:0.7rem;" title="Weight of this component in <?php echo h($row['subject_code']); ?>">×<?php echo weight_pct($row_weights[$component]); ?></div>
-                    </td>
-                    <?php endforeach; ?>
-                    <td>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="progress flex-grow-1" style="height:10px; border-radius:6px; background:#F1F5F9;">
-                                <div class="progress-bar"
-                                     role="progressbar"
-                                     data-width="<?php echo min($score, 100); ?>"
-                                     style="width:0%; background:<?php echo $bar_color; ?>; border-radius:6px;">
-                                </div>
-                            </div>
-                            <span class="fw-bold" style="min-width:48px; color:#1A3A5C; font-size:0.9rem;">
-                                <?php echo $has_score ? number_format($score,1).'%' : '—'; ?>
-                            </span>
-                        </div>
-                    </td>
-                    <td class="text-center pe-4">
-                        <span class="<?php echo $badge; ?>">
-                            <?php echo h($status); ?>
-                        </span>
-                        <?php if (!$has_score && isset($outlook[(int)$row['subject_id']])):
-                            $a = $outlook[(int)$row['subject_id']]['analysis']; ?>
-                            <div class="text-muted mt-1" style="font-size:0.72rem;">Projected <?php echo ew_pct($a['projected']); ?></div>
-                        <?php endif; ?>
-                    </td>
-                </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
-        </div>
-        <?php else: ?>
-            <div class="p-4">
-                <div class="alert alert-info d-flex align-items-center gap-2 m-0" style="background:#EAF4FB; border-color:#BAE6FD; color:#0369A1;">
-                    <i class="bi bi-info-circle-fill"></i>
-                    You are not enrolled in any subjects for <?php echo $active_semester; ?> yet. Contact the admin office if this is wrong.
-                </div>
-            </div>
-        <?php endif; ?>
-    </div>
 
     </div>
 <?php

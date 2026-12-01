@@ -545,3 +545,103 @@ body.has-site-footer > :not(.site-footer) { margin-top: auto; margin-bottom: aut
 body.has-site-footer > .site-footer { margin-top: 32px; }
 
 @media print { .site-footer { display: none !important; } }
+
+/* ── Student "Needs your attention" boxes (includes/student_help.php) ──
+   Dashboard and Mentorship: a failed or at-risk subject, what it means,
+   and a button straight to booking a lecturer for it. Full border, no
+   side stripe; amber for warnings, red for a fail or an urgent warning. */
+.attention-item { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; border: 1px solid; border-radius: 12px; margin-bottom: 12px; }
+.attention-item:last-child { margin-bottom: 0; }
+.attention-warning { background: #FBF0DC; border-color: #F0DDB4; color: #6B4206; }
+.attention-danger  { background: #F9E5E5; border-color: #EECACA; color: #7A2222; }
+.attention-icon { font-size: 1.3rem; line-height: 1.3; flex-shrink: 0; }
+.attention-warning .attention-icon { color: #8A5508; }
+.attention-danger .attention-icon  { color: #9B2C2C; }
+.attention-body { flex: 1; min-width: 0; }
+.attention-title { display: block; font-size: 0.95rem; }
+.attention-subject { display: block; font-size: 0.8rem; }
+.attention-text { margin: 4px 0 0; font-size: 0.88rem; line-height: 1.5; }
+.attention-action { flex-shrink: 0; align-self: center; white-space: nowrap; }
+@media (max-width: 575.98px) {
+    .attention-item { flex-wrap: wrap; }
+    .attention-action { width: 100%; }
+}
+[data-bs-theme="dark"] .attention-warning { background: #2A2110; border-color: #5C4515; color: #F3D08A; }
+[data-bs-theme="dark"] .attention-danger  { background: #2A1215; border-color: #7F1D1D; color: #FECACA; }
+[data-bs-theme="dark"] .attention-warning .attention-icon { color: #E8C27A; }
+[data-bs-theme="dark"] .attention-danger .attention-icon  { color: #F0A3A3; }
+
+/* ── Shared student pieces: subject page, dashboard, Mentorship ─────── */
+.not-marked { font-size: 0.76rem; color: #55606B; white-space: nowrap; }
+[data-bs-theme="dark"] .not-marked { color: #A8B3C2 !important; }
+
+/* Mentoring session status (Mentorship page, subject page). */
+.session-badge { display: inline-block; padding: 4px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; border: 1px solid; }
+.session-badge-pending   { background: #FEF3C7; color: #92400E; border-color: #FDE68A; }
+.session-badge-approved  { background: #D1FAE5; color: #065F46; border-color: #A7F3D0; }
+.session-badge-completed { background: #E0F2FE; color: #075985; border-color: #BAE6FD; }
+.session-badge-declined  { background: #FEE2E2; color: #991B1B; border-color: #FECACA; }
+.session-badge-cancelled { background: #F1F5F9; color: #475569; border-color: #E2E8F0; }
+[data-bs-theme="dark"] .session-badge-pending   { background: #33260D; color: #E8C27A; border-color: #5C4515; }
+[data-bs-theme="dark"] .session-badge-approved  { background: #0E2A22; color: #8FD9B6; border-color: #1E5242; }
+[data-bs-theme="dark"] .session-badge-completed { background: #0F2638; color: #9CCFF0; border-color: #1E4866; }
+[data-bs-theme="dark"] .session-badge-declined  { background: #361717; color: #F0A3A3; border-color: #6B2A2A; }
+[data-bs-theme="dark"] .session-badge-cancelled { background: #1E293B; color: #CBD5E1; border-color: #334155; }
+
+/* Session rating: stars shown, and the 1–5 star picker (radio buttons,
+   last-to-first in the page so "this star and the ones before it" light up). */
+.rating-text-stars { color: #A8741A; white-space: nowrap; font-size: 0.85rem; letter-spacing: 1px; }
+[data-bs-theme="dark"] .rating-text-stars { color: #E8C27A; }
+/* "text-" in these class names keeps dark-mode.css's catch-all text colour
+   off them, so the gold stars stay gold in dark mode. */
+.star-text-icon { color: inherit; }
+.star-input { display: inline-flex; flex-direction: row-reverse; gap: 4px; margin-bottom: 2px; }
+.star-input input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.star-input label { font-size: 1.8rem; line-height: 1; color: #CBD5E1; cursor: pointer; padding: 2px; border-radius: 6px; transition: color 0.12s; }
+.star-input input:checked ~ label,
+.star-input label:hover, .star-input label:hover ~ label { color: #C08A22; }
+.star-input input:focus-visible + label { outline: 2px solid #0D7377; outline-offset: 2px; }
+[data-bs-theme="dark"] .star-input label { color: #475569; }
+[data-bs-theme="dark"] .star-input input:checked ~ label,
+[data-bs-theme="dark"] .star-input label:hover, [data-bs-theme="dark"] .star-input label:hover ~ label { color: #E8C27A; }
+
+/* A lecturer's notes on a completed session, as the student sees them. */
+.mentor-notes { background: #EAF4F4; border: 1px solid #CDE5E5; color: #134E4A; border-radius: 8px; padding: 8px 10px; }
+[data-bs-theme="dark"] .mentor-notes { background: #0E2A2C; border-color: #1E5457; color: #A5E4E6 !important; }
+
+/* Subject announcements (includes/announcements.php). */
+.announcement-list { list-style: none; margin: 0; padding: 0; }
+.announcement { padding: 14px 0; border-top: 1px solid #E8EDF2; }
+.announcement:first-child { border-top: 0; padding-top: 0; }
+.announcement:last-child { padding-bottom: 0; }
+.announcement-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.announcement-subject-pill { font-size: 0.75rem; font-weight: 700; color: #0D7377; background: #E7F3F3; border-radius: 999px; padding: 2px 10px; text-decoration: none; }
+.announcement-subject-pill:hover { background: #D5EBEB; color: #0A5E62; }
+.announcement-title { color: #1A3A5C; font-size: 0.95rem; }
+.announcement-badge-new { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #FFFFFF; background: #0D7377; border-radius: 4px; padding: 1px 6px; }
+.announcement-body { margin: 6px 0 4px; font-size: 0.88rem; line-height: 1.55; color: #334155; overflow-wrap: anywhere; }
+.announcement-meta { font-size: 0.76rem; color: #55606B; }
+[data-bs-theme="dark"] .announcement { border-color: #334155; }
+[data-bs-theme="dark"] .announcement-subject-pill { background: rgba(60,200,205,0.12); color: #5FD4D8 !important; }
+[data-bs-theme="dark"] .announcement-badge-new { background: #3CC8CD; color: #0F172A !important; }
+
+/* Final exam needed for each grade (What-If Calculator, subject page). */
+.grade-targets { font-size: 0.86rem; }
+.grade-targets th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.4px; color: #55606B; font-weight: 600; }
+.grade-targets td, .grade-targets th { padding: 7px 8px !important; }
+.grade-targets tr.is-pass-mark td { background: #EAF4F4; }
+.target-text-pass { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #0D5F63; margin-left: 6px; }
+.target-text-ok { color: #256B4D; font-weight: 600; white-space: nowrap; }
+.target-text-no { color: #8A5508; white-space: nowrap; }
+[data-bs-theme="dark"] .grade-targets th { color: #A8B3C2 !important; }
+[data-bs-theme="dark"] .grade-targets tr.is-pass-mark td { background: #0E2A2C !important; }
+[data-bs-theme="dark"] .target-text-pass { color: #5FD4D8 !important; }
+[data-bs-theme="dark"] .target-text-ok { color: #6FCB9F !important; }
+[data-bs-theme="dark"] .target-text-no { color: #E8C27A !important; }
+@media (max-width: 575.98px) {
+    .grade-targets { font-size: 0.8rem; }
+    .grade-targets td, .grade-targets th { padding: 6px 4px !important; }
+    .target-text-ok, .target-text-no { white-space: normal; }
+    .target-text-pass { display: block; margin-left: 0; }
+    .grade-targets .small { font-size: 0.72rem; }
+}

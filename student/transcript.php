@@ -81,6 +81,9 @@ foreach ($semesters as &$sem) {
 }
 unset($sem);
 
+// The student's current semester is still running: its GPA isn't final.
+$current_semester = student_active_semester($conn, $student_db_id);
+$current_sem_id   = $current_semester ? (int)$current_semester['id'] : 0;
 $intake          = $semesters ? reset($semesters)['name'] : '—';
 $semester_number = count($semesters);
 
@@ -101,7 +104,7 @@ function gpa_text($v) {
     <link href="../assets/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/app.css?v=18" rel="stylesheet">
+    <link href="../assets/css/app.css?v=24" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
     <link rel="icon" href="../assets/images/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="../assets/images/apple-touch-icon.png">
@@ -213,6 +216,8 @@ function gpa_text($v) {
 
         /* ── ADDRESS ── */
         .address-block { font-size: 9pt; margin-bottom: 12px; color: #1e293b; line-height: 1.4; }
+        .in-progress-note { font-size: 8pt; color: #6B4206; background: #FBF0DC; border: 1px solid #F0DDB4; border-radius: 4px; padding: 4px 8px; margin: 0 0 6px; }
+        @media print { .in-progress-note { background: none !important; border-color: #000 !important; color: #000 !important; } }
         .address-block .name { font-weight: bold; font-size: 9.5pt; color: #1A3A5C; }
 
         /* ── PROG INFO ── */
@@ -384,10 +389,9 @@ function gpa_text($v) {
         </tr>
     </table>
 
-    <!-- Address Block -->
+    <!-- Name block (SPTS holds no home address, so none is printed) -->
     <div class="address-block">
         <div class="name"><?php echo h(strtoupper($student['full_name'])); ?></div>
-        <div>Nilai University, No 1, Persiaran Universiti, Putra Nilai, 71800 Nilai, Negeri Sembilan.</div>
     </div>
 
     <hr class="thin">
@@ -416,8 +420,16 @@ function gpa_text($v) {
     <p style="text-align:center; color:#64748B; margin:20px 0;">No subjects recorded yet.</p>
     <?php endif; ?>
 
-    <?php foreach ($semesters as $sem): ?>
-    <div class="semester-heading" style="font-weight:700; font-size:10pt; margin:14px 0 4px;">Semester: <?php echo h($sem['name']); ?></div>
+    <?php foreach ($semesters as $sem_id => $sem):
+        $in_progress = (int)$sem_id === $current_sem_id;
+        $sem_graded  = count(array_filter($sem['rows'], fn($r) => $r['gp'] !== null)); ?>
+    <div class="semester-heading" style="font-weight:700; font-size:10pt; margin:14px 0 4px;">Semester: <?php echo h($sem['name']); ?><?php echo $in_progress ? ' (in progress)' : ''; ?></div>
+    <?php if ($in_progress): ?>
+    <div class="in-progress-note">
+        Current semester: <?php echo $sem_graded; ?> of <?php echo count($sem['rows']); ?> subject<?php echo count($sem['rows']) == 1 ? '' : 's'; ?> graded so far.
+        This semester's GPA and CGPA below are provisional until all results are in.
+    </div>
+    <?php endif; ?>
 
     <!-- Courses Table -->
     <table class="courses-table">

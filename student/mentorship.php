@@ -133,7 +133,21 @@ if (isset($_POST['cancel_session']) && csrf_verify()) {
     }
 }
 
-// Successful booking / cancel → redirect so refresh can't repeat it.
+// ── Rate a completed session (includes/mentorship.php) ──────────────────
+if (isset($_POST['rate_session'])) {
+    if (!csrf_verify()) {
+        $book_error = "Your session expired. Please try again.";
+    } else {
+        [$ok, $msg] = student_session_feedback($conn, $student_db_id, (int)($_POST['sid'] ?? 0), $_POST['rating'] ?? '', post_string('feedback'));
+        if ($ok) {
+            $flash = $msg;
+        } else {
+            $book_error = $msg;
+        }
+    }
+}
+
+// Successful booking / cancel / rating → redirect so refresh can't repeat it.
 if ($book_success !== '' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect_after_success($book_success, $book_error, ['book_success' => $book_success]);
 }
@@ -182,26 +196,15 @@ mysqli_stmt_bind_param($stmt_sess, "i", $student_db_id);
 mysqli_stmt_execute($stmt_sess);
 $my_sessions = mysqli_stmt_get_result($stmt_sess);
 
-// ── SECURE QUERY: At Risk Subjects (this semester) ─────────────────────
-$stmt_risk = mysqli_prepare($conn, "SELECT sub.subject_name, sub.subject_code, pr.result_status
-                                    FROM predictions pr
-                                    JOIN subjects sub ON pr.subject_id = sub.id
-                                    WHERE pr.student_id = ? AND pr.semester_id = ?
-                                    AND pr.result_status IN ('At Risk', 'Fail')");
-mysqli_stmt_bind_param($stmt_risk, "ii", $student_db_id, $semester_id);
-mysqli_stmt_execute($stmt_risk);
-$at_risk_list = mysqli_fetch_all(mysqli_stmt_get_result($stmt_risk), MYSQLI_ASSOC);
-
-// Cleanup statements
 mysqli_stmt_close($stmt_sess);
-mysqli_stmt_close($stmt_risk);
 
-// ── Mid-semester early warnings: subjects without a final exam mark yet
-// whose marks so far point to trouble (includes/early_warning.php), so
-// help is offered while there is still time to act.
+// ── Subjects to get help with: failed or below the pass mark (final
+// result in), or an early warning before the final exam. The same list as
+// the dashboard's, worded for whether the final is marked yet
+// (includes/student_help.php).
 require '../includes/early_warning.php';
-$early_risk_list = array_filter(early_warnings($conn, $semester_id, 'student', $student_db_id),
-    fn($ew) => !$ew['analysis']['final_marked'] && $ew['analysis']['level'] !== 'ok');
+require '../includes/student_help.php';
+$attention = student_attention($conn, $student_db_id, $semester_id);
 ?>
 <?php
 // Shared head, topbar and sidebar (includes/page_start.php); only this
@@ -297,17 +300,7 @@ $page_styles     = <<<'CSS'
             transition: all 0.2s;
         }
 
-        .session-badge-pending   { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
-        .session-badge-approved  { background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; }
-        .session-badge-completed { background: #E0F2FE; color: #075985; border: 1px solid #BAE6FD; }
-        .session-badge-declined  { background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
-        .session-badge-cancelled { background: #F1F5F9; color: #475569; border: 1px solid #E2E8F0; }
-        .session-badge {
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 0.75rem;
-            font-weight: 600;
-        }
+        /* .session-badge-*, .rating-text-stars, .star-input, .mentor-notes: app.css */
         /* Shared rules this page does not use (keeps its original look). */
         .form-label { font-weight: 400; }
         .table > tbody > tr > td { vertical-align: inherit; font-size: inherit; color: var(--bs-table-color-state, var(--bs-table-color-type, var(--bs-table-color))); padding: .5rem .5rem; border-color: inherit; }
@@ -316,31 +309,12 @@ require '../includes/page_start.php';
 ?>
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
 
-    <!-- At Risk Alert Banners -->
-    <?php foreach ($at_risk_list as $risk): ?>
-    <div class="alert py-3 d-flex align-items-center gap-3 mb-3" style="background:#FFFBEB; border:1px solid #FCD34D; color:#92400E; border-radius:10px;">
-        <i class="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
-        <div style="font-size: 0.9rem;">
-            You are currently <strong class="text-danger"><?php echo h($risk['result_status']); ?></strong>
-            in <strong style="color:#1A3A5C;"><?php echo h($risk['subject_code']); ?> — <?php echo h($risk['subject_name']); ?></strong>.<br>
-            Book a session with a lecturer below to get academic support before your final exam.
-        </div>
-        <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
-    </div>
-    <?php endforeach; ?>
-
-    <?php foreach ($early_risk_list as $ew): $a = $ew['analysis']; ?>
-    <div class="alert py-3 d-flex align-items-start gap-3 mb-3" style="background:#FFFBEB; border:1px solid #FCD34D; color:#92400E; border-radius:10px;">
-        <i class="bi bi-binoculars-fill fs-4 text-warning"></i>
-        <div style="font-size: 0.9rem;">
-            <strong>Early warning</strong> in <strong style="color:#1A3A5C;"><?php echo h($ew['subject_code']); ?> — <?php echo h($ew['subject_name']); ?></strong>:
-            projected total <?php echo ew_pct($a['projected']); ?> from your marks so far.
-            <?php echo render_risk_reasons($a['reasons']); ?>
-            Your final exam isn't marked yet — book a session below to get support now.
-        </div>
-        <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert"></button>
-    </div>
-    <?php endforeach; ?>
+    <?php if ($attention): ?>
+    <!-- Subjects to get help with (includes/student_help.php) -->
+    <section class="mb-4" aria-label="Subjects to get help with">
+        <?php render_student_attention($attention, 'mentorship.php', true); ?>
+    </section>
+    <?php endif; ?>
 
     <?php if ($book_error || $flash): ?>
     <div class="alert py-3 mb-4 <?php echo $book_error ? 'alert-danger' : 'alert-info'; ?>" style="border-radius:10px; font-size:0.9rem;">
@@ -371,8 +345,8 @@ require '../includes/page_start.php';
         <!-- Left: Main Content -->
         <div class="col-md-8">
 
-            <!-- Search for Lecturer -->
-            <div class="dashboard-card">
+            <!-- Search for Lecturer ("Book help" buttons land here) -->
+            <div class="dashboard-card" id="find-mentor" style="scroll-margin-top: 76px;">
                 <div class="card-header-title">
                     <i class="bi bi-search text-primary"></i>Find a Mentor
                 </div>
@@ -453,7 +427,7 @@ require '../includes/page_start.php';
             </div>
 
             <!-- My Session History -->
-            <div class="dashboard-card p-0 overflow-hidden">
+            <div class="dashboard-card p-0 overflow-hidden" id="history" style="scroll-margin-top: 76px;">
                 <div class="p-4 border-bottom">
                     <div class="card-header-title mb-0">
                         <i class="bi bi-clock-history text-primary"></i>My Session Requests
@@ -489,13 +463,37 @@ require '../includes/page_start.php';
                                 <i class="bi bi-calendar2-event me-1 text-muted"></i><?php echo date('d M Y', strtotime($sess['session_date'])); ?><br>
                                 <i class="bi bi-clock me-1 text-muted"></i><?php echo date('h:i A', strtotime($sess['session_date'])); ?>
                             </td>
-                            <td style="max-width:180px; font-size:0.8rem; color:#64748B;">
-                                <?php echo $sess['meeting_notes'] ? h($sess['meeting_notes']) : '—'; ?>
+                            <td style="max-width:240px; font-size:0.8rem; color:#64748B;">
+                                <?php if ($sess['mentor_notes']): ?>
+                                    <span class="d-block text-break"><?php echo $sess['meeting_notes'] ? '<strong>You asked:</strong> ' . h($sess['meeting_notes']) : ''; ?></span>
+                                    <div class="mentor-notes mt-1">
+                                        <strong><i class="bi bi-journal-text me-1"></i>Notes from <?php echo h($sess['mentor_name']); ?></strong>
+                                        <span class="d-block text-break" style="white-space:pre-line;"><?php echo h($sess['mentor_notes']); ?></span>
+                                    </div>
+                                <?php else: ?>
+                                    <span class="text-break"><?php echo $sess['meeting_notes'] ? h($sess['meeting_notes']) : '—'; ?></span>
+                                <?php endif; ?>
                             </td>
                             <td class="text-center pe-4">
                                 <span class="session-badge session-badge-<?php echo $sc; ?>">
                                     <?php echo h($sess['status']); ?>
                                 </span>
+                                <?php if ($sess['status'] === 'Approved' && strtotime($sess['session_date']) > time()): ?>
+                                    <a href="session_ics.php?sid=<?php echo (int)$sess['session_id']; ?>" class="d-block mt-1" style="font-size:0.75rem;" title="Download a calendar file for Google Calendar, Outlook or your phone">
+                                        <i class="bi bi-calendar-plus me-1"></i>Add to calendar
+                                    </a>
+                                <?php endif; ?>
+                                <?php if ($sess['status'] === 'Completed'): ?>
+                                    <?php if ($sess['rating'] !== null): ?>
+                                        <div class="mt-1"><?php echo rating_stars_html($sess['rating']); ?></div>
+                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-link btn-sm p-0 mt-1 d-block mx-auto" style="font-size:0.75rem;" data-bs-toggle="modal" data-bs-target="#rateModal"
+                                            data-sid="<?php echo (int)$sess['session_id']; ?>" data-rating="<?php echo (int)$sess['rating']; ?>"
+                                            data-feedback="<?php echo h($sess['feedback'] ?? ''); ?>"
+                                            data-title="<?php echo h($sess['mentor_name'] . ' · ' . $sess['subject_code'] . ' · ' . date('d M Y', strtotime($sess['session_date']))); ?>">
+                                        <?php echo $sess['rating'] === null ? '<i class="bi bi-star me-1"></i>Rate this session' : 'Change rating'; ?>
+                                    </button>
+                                <?php endif; ?>
                                 <?php if (in_array($sess['status'], ['Pending', 'Approved'], true)): ?>
                                     <form method="POST" class="mt-1" onsubmit="return confirm('Cancel this session?');">
                                         <?php echo csrf_field(); ?>
@@ -567,7 +565,7 @@ require '../includes/page_start.php';
                 </div>
                 <div class="d-flex gap-3">
                     <div class="fw-bold fs-5" style="color:#0D7377;">4.</div>
-                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Attend your scheduled 1-on-1 session and improve your performance.</div>
+                    <div style="font-size:0.85rem; color:#475569; padding-top:4px;">Attend your session. Afterwards, read your lecturer's notes here and rate how it went.</div>
                 </div>
             </div>
 
@@ -621,7 +619,53 @@ ob_start();
     </div>
 </div>
 
+<!-- Rate a completed session -->
+<div class="modal fade" id="rateModal" tabindex="-1" aria-labelledby="rateModalTitle">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius:12px; border:none;">
+            <div class="modal-header" style="background:#F8FAFC; border-bottom:1px solid #E2E8F0; border-radius:12px 12px 0 0;">
+                <h5 class="modal-title fw-bold" id="rateModalTitle" style="color:#1A3A5C;">
+                    <i class="bi bi-star me-2 text-primary"></i>Rate this session
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="sid" id="rate_sid">
+                <div class="modal-body p-4">
+                    <p class="small text-muted mb-3" id="rate_title"></p>
+                    <fieldset class="mb-3">
+                        <legend class="form-label fw-semibold mb-1" style="font-size:0.88rem; color:#1A3A5C;">How helpful was it?</legend>
+                        <div class="star-input">
+                            <?php for ($star = 5; $star >= 1; $star--): ?>
+                                <input type="radio" name="rating" id="rate_<?php echo $star; ?>" value="<?php echo $star; ?>" required>
+                                <label for="rate_<?php echo $star; ?>" class="star-text-label" title="<?php echo $star; ?> of 5"><i class="bi bi-star-fill star-text-icon" aria-hidden="true"></i><span class="visually-hidden"><?php echo $star; ?> star<?php echo $star === 1 ? '' : 's'; ?></span></label>
+                            <?php endfor; ?>
+                        </div>
+                        <small class="text-muted d-block" style="font-size:0.75rem;">1 = not helpful, 5 = very helpful.</small>
+                    </fieldset>
+                    <label class="form-label fw-semibold" for="rate_feedback" style="color:#1A3A5C;">Anything to add? <span class="text-muted fw-normal">(optional)</span></label>
+                    <textarea name="feedback" id="rate_feedback" class="form-control" rows="3" maxlength="<?php echo FEEDBACK_MAX; ?>"
+                              placeholder="e.g. The worked examples helped. More practice questions would be great." style="resize:none;"></textarea>
+                    <small class="text-muted mt-1 d-block" style="font-size:0.75rem;">Your lecturer sees your rating and comment.</small>
+                </div>
+                <div class="modal-footer" style="background:#F8FAFC; border-top:1px solid #E2E8F0; border-radius:0 0 12px 12px;">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" name="rate_session" class="btn btn-primary-custom px-4"><i class="bi bi-send me-2"></i>Send feedback</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
+document.getElementById('rateModal').addEventListener('show.bs.modal', function (e) {
+    const d = e.relatedTarget.dataset;
+    document.getElementById('rate_sid').value = d.sid;
+    document.getElementById('rate_title').textContent = d.title;
+    document.getElementById('rate_feedback').value = d.feedback;
+    document.querySelectorAll('#rateModal input[name="rating"]').forEach(r => { r.checked = r.value === d.rating; });
+});
 document.getElementById('bookModal').addEventListener('show.bs.modal', function (e) {
     const btn = e.relatedTarget;
     document.getElementById('modal_mentor_id').value      = btn.dataset.mentorId;

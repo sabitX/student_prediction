@@ -142,8 +142,8 @@ The full attributes, keys, relationships, delete rules and a ready-to-render ERD
 - **See all notifications** opens the full list, which can be filtered by type and paged. **Clear read** removes the ones already read. Read notifications are deleted automatically after 90 days.
 - While a page is open, the bell checks for new notifications every 30 seconds. This check does not count as activity, so the 30-minute idle sign-out still applies. A new notification rings the bell and shows a toast.
 - Who is told what:
-  - **Students**: marks saved or changed (one notification per subject, updated in place), early warnings, enrolled in or removed from a subject, mentoring sessions approved, rescheduled, declined or completed, replies to their support requests, a new semester.
-  - **Lecturers**: a subject assigned or taken away, class list changes, assessment weights changed for their subject, mentoring requests and cancellations, replies to their support requests, a new semester.
+  - **Students**: marks saved or changed (one notification per subject, updated in place), early warnings, enrolled in or removed from a subject, mentoring sessions approved, rescheduled, declined or completed, notes written for a completed session, **announcements** posted to their subjects, replies to their support requests, a new semester.
+  - **Lecturers**: a subject assigned or taken away, class list changes, assessment weights changed for their subject, mentoring requests and cancellations, a student's rating of a session, replies to their support requests, a new semester.
   - **Admins**: new student or lecturer account requests and new support requests. These are marked read for every admin once one admin handles them. Admins are also told when another admin changes the active semester.
   - **Everyone**: a security notice when an administrator resets their password, and a welcome message when their account request is approved.
 - Each notification belongs to one user, and the API ([notifications/api.php](notifications/api.php)) only reads or changes that user's own. Changes need the CSRF token.
@@ -216,7 +216,7 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ### 5.6 View Student — [view_student.php](admin/view_student.php)
 - **Progress Across Semesters:** GPA and CGPA for every semester as a trend chart (once two semesters have grades) and a table with the average, subjects graded and the change from the previous semester.
-- Profile, plus results for **every semester**: semester, subject, four marks ("—" if not assessed), total, and status.
+- Profile (including the phone number and personal email the student keeps up to date in My Details), plus results for **every semester**: semester, subject, four marks ("—" if not assessed), total, and status.
 
 ### 5.7 Staff — [manage_lecturers.php](admin/manage_lecturers.php)
 - **Add staff account:** lecturer or **administrator**. Email is validated, and the temporary password must be changed at first login.
@@ -240,7 +240,7 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ## 6. Lecturer Portal (`lecturer/` + `actions/`)
 
-Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
+Sidebar: Dashboard · Enter Marks · CSV Upload · Announcements · Audit Trail · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
 
 ### 6.1 Dashboard — [lecturer_dashboard.php](lecturer/lecturer_dashboard.php)
 - **Stats** for the lecturer's active subjects and enrolled students this semester: total, passing, at risk, failing.
@@ -249,7 +249,8 @@ Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Getting Starte
 - **Learning outcome attainment & CQI:** for each subject, the share of assessed students attaining each CLO against the KPI. A CLO below the KPI is marked "CQI required"; the lecturer records a root cause and remedial plan (one per CLO per semester, editable, audited).
 - **Mentorship:**
   - Pending requests: **Approve**, **Reschedule**, **Decline**.
-  - Upcoming approved sessions: **Reschedule**, **Cancel**, and **Complete** once the session time has passed.
+  - Upcoming approved sessions: **Reschedule**, **Cancel**, and **Complete** once the session time has passed. Completing opens a box for optional **notes for the student** (up to 1,000 characters), which the student reads on their Mentorship page.
+  - **Recently completed** (last 90 days): the lecturer's notes (**Add notes** / **Edit notes** at any time) and the student's star rating and comment, with the lecturer's average rating.
 - Rules enforced on the server:
   - valid status transitions only
   - future dates only
@@ -270,6 +271,7 @@ Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Getting Starte
 - The save is an **atomic upsert** keyed on (student, subject, semester). The total and status are not stored: the `predictions` view calculates them once all four marks are complete.
 - The audit entry records old → new values.
 - Everything runs in one transaction.
+- **Marks emails** ([includes/marks_mail.php](includes/marks_mail.php)): each student whose marks changed gets one email with that subject's four marks as they now stand (with weights), the result once all four are in, and a link to the subject page, unless they switched marks emails off in My Details. The lecturer's page is sent first and the emails go out after it, so saving a large class never waits on the mail server. Unchanged rows send nothing. The CSV upload does the same.
 
 ### 6.4 CSV Upload — [csv_upload.php](lecturer/csv_upload.php)
 - The **template is pre-filled** with the lecturer's enrolled roster and existing marks.
@@ -287,18 +289,26 @@ Sidebar: Dashboard · Enter Marks · CSV Upload · Audit Trail · Getting Starte
 - Saved through the same routine as the grid, in **one transaction**.
 - **Report:** saved, already up to date, and rejected rows with reasons.
 
-### 6.5 Audit Trail — [audit_trail.php](lecturer/audit_trail.php)
+### 6.5 Announcements — [announcements.php](lecturer/announcements.php)
+- Post a short notice (title up to 120 characters, message up to 1,000, plain text with line breaks) to one of the classes the lecturer teaches this semester.
+- Every student enrolled in that class gets it in the notification bell, and sees it on their dashboard and on the subject page.
+- **Edit** (students see it marked "edited"; no second notification) and **Delete** (unread notifications about it are removed too). Only the lecturer who teaches the class now can post to it or change its announcements. Posting, editing and deleting are audited.
+- Rules and storage: [includes/announcements.php](includes/announcements.php), table `subject_announcements` (migration 021).
+
+### 6.6 Audit Trail — [audit_trail.php](lecturer/audit_trail.php)
 - The lecturer's own 200 most recent audit entries.
 
 ---
 
 ## 7. Student Portal (`student/`)
 
-Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
+Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · My Details · Getting Started · Change Password · Logout. (Contact Admin is "Support" in the footer.)
 
 ### 7.1 Dashboard — [student_dashboard.php](student/student_dashboard.php)
-- **Profile card** and **stat tiles:** subjects, average, best and lowest score. Only graded subjects count; a real 0 counts; "—" if none are graded.
-- **Results for the active semester:** every enrolled subject, marks so far ("—" if not assessed), an animated total bar, and the status (Pending until complete, with the projected total underneath). Each subject shows its CLO pills: attained ✓, not attained ✗, or not assessed yet.
+- **Needs your attention** (top): failed or below-pass subjects and early warnings, each with a **Book help** button that opens Mentorship with that subject searched ([includes/student_help.php](includes/student_help.php)).
+- **Profile card** and **stat tiles:** CGPA, credits earned, subjects passed this semester, and the next mentoring session.
+- **Results for the active semester:** every enrolled subject, marks so far ("Not marked yet" if not assessed), an animated total bar, and the status (Pending until complete, with the projected total and what it is still waiting for). Each subject shows its CLO pills: attained ✓, not attained ✗, or not assessed yet. The subject code opens the **subject page**.
+- **Announcements:** the latest four from this semester's lecturers, newest first, marked **New** for three days.
 - **My Progress Across Semesters:** GPA and CGPA per semester (trend chart once two semesters have grades), average score, subjects graded and the change from the previous semester ([includes/progress.php](includes/progress.php), the same rules as the transcript).
 - Each mark shows the subject's weight for it (e.g. ×40%).
 - **Programme Learning Outcomes:** radar chart of the student's cumulative score on each PLO against its target.
@@ -309,10 +319,13 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getti
 - The official assignment, midterm and attendance marks for this semester load and are locked, together with the **subject's weights**, so the calculator matches the official total.
 - Try final-exam values to see:
   - the projected total, bar, status, advice and weighted breakdown
-  - the **minimum final-exam score needed to pass**
+  - **what the final exam needs for each grade** (A+ down to C, the pass mark highlighted): the mark needed, "Already reached" or "Out of reach", once assignment, midterm and attendance are filled in
+  - the **grade and grade points** of the projected total, and what it would make this semester's GPA and the CGPA (graded subjects only, as on the transcript)
   - a warning pop-up if the projection is At Risk or Fail
   - **learning outcome impact**: each CLO's score and whether it is attained, updating as the final-exam value changes
   - a **BE warning** when attendance is below 80%
+- A subject that is already finished (final exam marked) shows its official result and can't be changed. `predict.php?subject=<id>` opens with that subject chosen (the subject page links here).
+- **CGPA goal planner:** the GPA the next credit hours need for a target CGPA.
 - Nothing is saved.
 
 ### 7.3 Mentorship — [mentorship.php](student/mentorship.php)
@@ -324,7 +337,8 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getti
   - notes up to 500 characters
   - no duplicate open request
   - the mentor must not be busy within 60 minutes of the time
-- **My Sessions:** status list (Pending, Approved, Completed, Declined, Cancelled). **Cancel** is available while Pending or Approved.
+- **My Sessions:** status list (Pending, Approved, Completed, Declined, Cancelled). **Cancel** is available while Pending or Approved; **Add to calendar** (.ics) for upcoming approved sessions.
+- **Session feedback:** a completed session shows the lecturer's notes, and **Rate this session** (1 to 5 stars and an optional comment up to 500 characters; **Change rating** later). Only the student's own completed sessions can be rated; the lecturer is told.
 
 ### 7.4 Transcript — [transcript.php](student/transcript.php)
 - Printable (Print / Save as PDF). Header shows student details, programme, **intake** (first semester) and **number of semesters**, all taken from the data.
@@ -337,6 +351,18 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getti
 - **PLO attainment (cumulative):** score, target and Attained / Not Attained for each PLO.
 - Grade scale: A+ ≥90, A ≥80, A- ≥75, B+ ≥70, B ≥65, B- ≥60, C+ ≥55, C ≥50, D+ ≥45, D ≥40, F <40.
 - D+ and D (40–49) are graded results that earn grade points (1.50 and 1.00) and count towards GPA/CGPA, even though the status band for under 50 is Fail and Pass/Fail shows Fail. This follows Nilai University's grading scale and is intended.
+
+### 7.5 Subject Page — [subject.php](student/subject.php)
+- `subject.php?id=<subject>` (optionally `&sem=<semester>` for a subject taken more than once): everything about one subject in one place. Only the student's own subjects open; anything else returns to the dashboard.
+- **My marks:** each assessment's weight, mark ("Not marked yet") and points (mark × weight), and the points so far.
+- **Still to come** (unfinished): the assessments not marked yet, and the **final exam needed for each grade** once the coursework is in. **Final result** (finished): total, status, letter grade and grade points.
+- **Outlook before the final exam** (early warning), **announcements** for the subject, the **lecturer** with their email, **what the subject tests** (each CLO, what assesses it, the student's score), and the student's **mentoring sessions** for it.
+- **Book help** and **Try scores in What-If** for this semester's subjects.
+
+### 7.6 My Details — [profile.php](student/profile.php)
+- **Contact details** the student keeps up to date: phone number (7–15 digits, optional +, spaces, dashes, brackets) and a personal email (not the university one). Both optional; changes are audited; the admin sees them on View Student.
+- **Email settings:** "Email me when my marks are posted" (on by default). Early warnings are always emailed; the bell is always told.
+- The student record (name, ID, programme, year, university email) is shown read-only: the admin office keeps it.
 
 ---
 
@@ -352,7 +378,11 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getti
 | `early_warning.php` | Mid-semester projection (coursework blended with the student's earlier average, or the class average), attendance bar, class comparison, plain-language risk reasons |
 | `obe.php` | Default CLOs, CLO and PLO attainment for a student, a class and the institution, CQI actions |
 | `marks.php` | Mark parsing and validation, enrolment check, the shared save routine with audit |
-| `mentorship.php` | Mentor eligibility, date and clash checks, status transitions |
+| `mentorship.php` | Mentor eligibility, date and clash checks, status transitions, lecturer notes and student ratings |
+| `marks_mail.php` | "Marks updated" emails, sent after the lecturer's page is answered |
+| `announcements.php` | Subject announcements: validation, posting with notifications, the student list |
+| `student_help.php` | A student's "needs your attention" list and next mentoring session |
+| `progress.php` | GPA/CGPA history, the transcript grade scale, and the final exam each grade needs |
 | `academic_level.php` | Student ID format, level detection, programme catalogue, profile validation |
 | `passwords.php` | Password policy and temporary passwords |
 | `login_throttle.php` | Rate limiting for login and for reset requests |
@@ -368,7 +398,7 @@ Sidebar: Dashboard · What-If Calculator · Mentorship · My Transcript · Getti
 `seed_demo_history.php` (command line only, never from a browser) adds two past semesters named "Demo — …" with generated marks for every student, so progress trends, early-warning history and the accuracy page have data to show. `--remove` deletes them with their enrolments and marks.
 
 ### Automated tests (`tests/`)
-End-to-end suites run against a local copy (`python tests/run_all.py`): every page per role, Contact Admin and account recovery, assessment weights, early-warning emails (through a local fake mail server), and CSV exports. See [tests/README.md](tests/README.md). The folder is blocked from the web.
+End-to-end suites run against a local copy (`python tests/run_all.py`): every page per role, Contact Admin and account recovery, assessment weights, early-warning and marks emails (through a local fake mail server), CSV exports, and the student features (subject page, grade targets, My Details, session feedback, announcements). See [tests/README.md](tests/README.md). The folder is blocked from the web.
 
 ---
 

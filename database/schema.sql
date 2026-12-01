@@ -2,7 +2,7 @@
 -- Fresh install: create the database `student_prediction`
 -- (CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci), import this file as a
 -- user that can CREATE TRIGGER (e.g. root), then follow README
--- "First-time setup". Existing installs: run database/migrations/001–020
+-- "First-time setup". Existing installs: run database/migrations/001–021
 -- in order instead.
 --
 -- Generated from a database with all migrations applied, so a fresh
@@ -138,20 +138,25 @@ CREATE TABLE `mentorship_sessions` (
   `status` enum('Pending','Approved','Completed','Declined','Cancelled') NOT NULL DEFAULT 'Pending',
   `meeting_notes` mediumtext DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `mentor_notes` varchar(1000) DEFAULT NULL,
+  `rating` tinyint(4) DEFAULT NULL,
+  `feedback` varchar(500) DEFAULT NULL,
+  `feedback_at` datetime DEFAULT NULL,
   PRIMARY KEY (`session_id`),
   KEY `mentee_id` (`mentee_id`),
   KEY `subject_id` (`subject_id`),
   KEY `idx_mentor_date` (`mentor_id`,`session_date`),
   CONSTRAINT `mentorship_sessions_ibfk_1` FOREIGN KEY (`mentee_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
   CONSTRAINT `mentorship_sessions_ibfk_2` FOREIGN KEY (`mentor_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `mentorship_sessions_ibfk_3` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE
+  CONSTRAINT `mentorship_sessions_ibfk_3` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `chk_session_rating` CHECK (`rating` is null or `rating` between 1 and 5)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- In-app notifications behind the top-bar bell (migration 018).
 CREATE TABLE `notifications` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
   `user_id` int(11) NOT NULL,
-  `type` enum('marks','warning','mentoring','enrolment','teaching','account','support','security','system') NOT NULL,
+  `type` enum('marks','warning','mentoring','enrolment','teaching','account','support','security','system','announcement') NOT NULL,
   `title` varchar(150) NOT NULL,
   `body` varchar(500) DEFAULT NULL,
   `link` varchar(255) DEFAULT NULL,
@@ -227,6 +232,10 @@ CREATE TABLE `students` (
   `student_id` varchar(20) NOT NULL,
   `course_id` int(11) NOT NULL,
   `year_of_study` int(11) NOT NULL,
+  `phone` varchar(20) DEFAULT NULL,
+  `personal_email` varchar(100) DEFAULT NULL,
+  `email_marks` tinyint(1) NOT NULL DEFAULT 1,
+  `contact_updated_at` datetime DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `student_id` (`student_id`),
   UNIQUE KEY `uniq_student_user` (`user_id`),
@@ -279,6 +288,27 @@ CREATE TABLE `subjects` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `subject_code` (`subject_code`),
   CONSTRAINT `chk_subject_credits` CHECK (`credit_hours` between 1.0 and 6.0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Notices a lecturer posts to one class (migration 021). author_id is NULL
+-- once the lecturer's account is deleted; author_name keeps who wrote it.
+CREATE TABLE `subject_announcements` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `subject_id` int(11) NOT NULL,
+  `semester_id` int(11) NOT NULL,
+  `author_id` int(11) DEFAULT NULL,
+  `author_name` varchar(100) NOT NULL,
+  `title` varchar(120) NOT NULL,
+  `body` varchar(1000) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_announcements_class` (`subject_id`,`semester_id`,`created_at`),
+  KEY `idx_announcements_semester` (`semester_id`,`created_at`),
+  KEY `idx_announcements_author` (`author_id`),
+  CONSTRAINT `announcements_author_fk` FOREIGN KEY (`author_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `announcements_semester_fk` FOREIGN KEY (`semester_id`) REFERENCES `semesters` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `announcements_subject_fk` FOREIGN KEY (`subject_id`) REFERENCES `subjects` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `support_requests` (

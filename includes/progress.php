@@ -10,21 +10,74 @@
 
 require_once __DIR__ . '/grading.php';
 
-// Letter grade and grade point for a total (transcript scale). D+ and D
-// (40–49) earn grade points that count towards GPA, although their status
-// band is Fail: that is Nilai's grading scale, intended, not an error.
+// The transcript's letter grades: [lowest total, letter, grade point],
+// best first. D+ and D (40–49) earn grade points that count towards GPA,
+// although their status band is Fail: that is Nilai's grading scale,
+// intended, not an error. The What-If Calculator reads the same list.
+const GRADE_SCALE = [
+    [90, 'A+', 4.00], [80, 'A', 4.00], [75, 'A-', 3.70], [70, 'B+', 3.50], [65, 'B', 3.00],
+    [60, 'B-', 2.75], [55, 'C+', 2.50], [50, 'C', 2.00], [45, 'D+', 1.50], [40, 'D', 1.00], [0, 'F', 0.00],
+];
+
+// Letter grade and grade point for a total (transcript scale).
 function grade_from_score($score) {
-    if ($score >= 90) return ['A+', 4.00];
-    if ($score >= 80) return ['A',  4.00];
-    if ($score >= 75) return ['A-', 3.70];
-    if ($score >= 70) return ['B+', 3.50];
-    if ($score >= 65) return ['B',  3.00];
-    if ($score >= 60) return ['B-', 2.75];
-    if ($score >= 55) return ['C+', 2.50];
-    if ($score >= 50) return ['C',  2.00];
-    if ($score >= 45) return ['D+', 1.50];
-    if ($score >= 40) return ['D',  1.00];
+    foreach (GRADE_SCALE as [$min, $letter, $points]) {
+        if ($score >= $min) return [$letter, $points];
+    }
     return ['F', 0.00];
+}
+
+// Grades worth aiming for in "what do I need in the final exam?": A+ down
+// to C (the lowest grade above Fail).
+const TARGET_GRADES_MIN = 50;
+
+// The final exam score each grade needs, once the other three marks are
+// in. $marks: component => mark (final_exam ignored), $weights: fractions.
+// Returns [['grade', 'points', 'min_total', 'status', 'needed', 'state']]
+// where state is 'secured' (reached whatever the final), 'reachable'
+// (needed is the lowest final exam mark, rounded up to one decimal) or
+// 'out_of_reach' (more than 100 needed). null if a coursework mark is missing.
+function final_exam_targets(array $marks, array $weights) {
+    $points = 0.0;
+    foreach (['assignment', 'midterm', 'attendance'] as $c) {
+        if (($marks[$c] ?? null) === null || $marks[$c] === '') return null;
+        $points += (float)$marks[$c] * $weights[$c];
+    }
+    $out = [];
+    foreach (GRADE_SCALE as [$min, $letter, $gp]) {
+        if ($min < TARGET_GRADES_MIN) break;
+        $needed = ($min - $points) / $weights['final_exam'];
+        $state  = $needed <= 0 ? 'secured' : ($needed > 100 ? 'out_of_reach' : 'reachable');
+        $out[] = ['grade' => $letter, 'points' => $gp, 'min_total' => $min, 'status' => result_status($min),
+                  'needed' => $state === 'reachable' ? ceil(round($needed * 10, 6)) / 10 : null, 'state' => $state];
+    }
+    return $out;
+}
+
+// The targets as a small table (student subject page; the What-If
+// Calculator draws the same table in JavaScript).
+function render_final_targets(array $targets) {
+    ?>
+    <div class="table-responsive">
+    <table class="table table-sm mb-0 grade-targets table-scroll">
+        <thead><tr><th>Grade</th><th>Total</th><th class="text-end">Final exam needed</th></tr></thead>
+        <tbody>
+        <?php foreach ($targets as $t): ?>
+            <tr class="<?php echo $t['min_total'] == PASS_MARK ? 'is-pass-mark' : ''; ?>">
+                <td><strong><?php echo h($t['grade']); ?></strong> <span class="text-muted small"><?php echo number_format($t['points'], 2); ?></span>
+                    <?php if ($t['min_total'] == PASS_MARK): ?><span class="target-text-pass">Pass mark</span><?php endif; ?></td>
+                <td><?php echo (int)$t['min_total']; ?>%+</td>
+                <td class="text-end">
+                    <?php if ($t['state'] === 'secured'): ?><span class="target-text-ok"><i class="bi bi-check-circle-fill me-1"></i>Already reached</span>
+                    <?php elseif ($t['state'] === 'out_of_reach'): ?><span class="target-text-no">Out of reach</span>
+                    <?php else: ?><strong><?php echo rtrim(rtrim(number_format($t['needed'], 1), '0'), '.'); ?>%</strong><?php endif; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+    <?php
 }
 
 // One entry per semester the student was enrolled in, oldest first:

@@ -13,6 +13,8 @@
 define('SESSION_CLASH_MINUTES', 60);   // a mentor can't have two sessions this close together
 define('SESSION_MAX_DAYS_AHEAD', 180);
 define('SESSION_NOTES_MAX', 500);
+define('MENTOR_NOTES_MAX', 1000);      // the lecturer's notes after a session
+define('FEEDBACK_MAX', 500);           // the student's comment with a rating
 
 require_once __DIR__ . '/notifications.php';
 
@@ -73,10 +75,12 @@ function mentor_has_clash($conn, $mentor_id, DateTime $when, $ignore_session_id 
     return $clash;
 }
 
-// Mentor-side actions: approve / decline / complete / reschedule.
+// Mentor-side actions: approve / decline / complete / reschedule, and
+// 'notes' (write or change the notes of a completed session). Completing
+// can carry notes too ($notes); the student sees them with the session.
 // Only affects sessions where $mentor_id is the mentor, and only from a
 // sensible current status. Returns [ok, message].
-function mentor_session_action($conn, $mentor_id, $session_id, string $action, string $new_date_raw = '') {
+function mentor_session_action($conn, $mentor_id, $session_id, string $action, string $new_date_raw = '', string $notes = '') {
     $stmt = mysqli_prepare($conn, "SELECT ms.status, ms.session_date, ms.mentor_name, s.user_id AS mentee_user_id, sub.subject_code
                                    FROM mentorship_sessions ms
                                    JOIN students s ON s.id = ms.mentee_id
@@ -95,6 +99,7 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
         'decline'    => ['Pending', 'Approved'],
         'complete'   => ['Approved'],
         'reschedule' => ['Pending', 'Approved'],
+        'notes'      => ['Completed'],
     ];
     if (!isset($allowed_from[$action]) || !in_array($sess['status'], $allowed_from[$action], true)) {
         return [false, "That action isn't possible — this session is " . strtolower($sess['status']) . "."];
@@ -102,6 +107,24 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
 
     if ($action === 'complete' && strtotime($sess['session_date']) > time()) {
         return [false, "A session can only be marked completed after it has taken place."];
+    }
+    $notes = trim(str_replace("\r\n", "\n", $notes));
+    if (mb_strlen($notes) > MENTOR_NOTES_MAX) {
+        return [false, "Notes can be at most " . MENTOR_NOTES_MAX . " characters."];
+    }
+
+    if ($action === 'notes') {
+        $value = $notes === '' ? null : $notes;
+        $stmt = mysqli_prepare($conn, "UPDATE mentorship_sessions SET mentor_notes = ? WHERE session_id = ? AND mentor_id = ?");
+        mysqli_stmt_bind_param($stmt, "sii", $value, $session_id, $mentor_id);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+        if ($value !== null) {
+            notify($conn, $sess['mentee_user_id'], 'mentoring', "Notes from your mentoring session ({$sess['subject_code']})",
+                "{$sess['mentor_name']} wrote notes for your session on " . date('D j M Y', strtotime($sess['session_date'])) . ". Read them on the Mentorship page.",
+                'student/mentorship.php#history', "ms:$session_id");
+        }
+        return [true, $value === null ? "Notes removed." : "Notes saved. The student can read them on their Mentorship page."];
     }
 
     if ($action === 'approve' || $action === 'reschedule') {
@@ -131,8 +154,9 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
     }
 
     $new_status = ($action === 'decline') ? 'Declined' : 'Completed';
-    $stmt = mysqli_prepare($conn, "UPDATE mentorship_sessions SET status = ? WHERE session_id = ? AND mentor_id = ?");
-    mysqli_stmt_bind_param($stmt, "sii", $new_status, $session_id, $mentor_id);
+    $notes_value = ($action === 'complete' && $notes !== '') ? $notes : null;
+    $stmt = mysqli_prepare($conn, "UPDATE mentorship_sessions SET status = ?, mentor_notes = COALESCE(?, mentor_notes) WHERE session_id = ? AND mentor_id = ?");
+    mysqli_stmt_bind_param($stmt, "ssii", $new_status, $notes_value, $session_id, $mentor_id);
     mysqli_stmt_execute($stmt);
     mysqli_stmt_close($stmt);
     $when_text = date('D j M Y, g:i A', strtotime($sess['session_date']));
@@ -140,8 +164,55 @@ function mentor_session_action($conn, $mentor_id, $session_id, string $action, s
         "Mentoring session " . strtolower($new_status) . " ({$sess['subject_code']})",
         $new_status === 'Declined'
             ? "{$sess['mentor_name']} can't take your session on $when_text. You can book another mentor for {$sess['subject_code']}."
-            : "{$sess['mentor_name']} marked your session on $when_text as completed.",
-        'student/mentorship.php', "ms:$session_id");
+            : "{$sess['mentor_name']} marked your session on $when_text as completed"
+              . ($notes_value !== null ? ' and wrote notes for you' : '') . ". Tell them how it went: rate the session on the Mentorship page.",
+        'student/mentorship.php' . ($new_status === 'Completed' ? '#history' : ''), "ms:$session_id");
     return [true, "Session " . strtolower($new_status) . "."];
+}
+
+// A student rates one of their own completed sessions (1 to 5 stars) with
+// an optional comment; they can change it later. The lecturer is told.
+// Returns [ok, message].
+function student_session_feedback($conn, $student_db_id, $session_id, $rating_raw, $comment_raw) {
+    $rating  = filter_var($rating_raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 5]]);
+    $comment = trim(str_replace("\r\n", "\n", (string)$comment_raw));
+    if ($rating === false) {
+        return [false, "Choose from 1 to 5 stars."];
+    }
+    if (mb_strlen($comment) > FEEDBACK_MAX) {
+        return [false, "Your comment can be at most " . FEEDBACK_MAX . " characters."];
+    }
+    $stmt = mysqli_prepare($conn, "SELECT ms.mentor_id, ms.session_date, ms.rating, sub.subject_code, u.full_name AS mentee_name
+                                   FROM mentorship_sessions ms
+                                   JOIN subjects sub ON sub.id = ms.subject_id
+                                   JOIN students s ON s.id = ms.mentee_id JOIN users u ON u.id = s.user_id
+                                   WHERE ms.session_id = ? AND ms.mentee_id = ? AND ms.status = 'Completed'");
+    mysqli_stmt_bind_param($stmt, "ii", $session_id, $student_db_id);
+    mysqli_stmt_execute($stmt);
+    $sess = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+    mysqli_stmt_close($stmt);
+    if (!$sess) {
+        return [false, "You can only rate your own completed sessions."];
+    }
+    $comment_value = $comment === '' ? null : $comment;
+    $stmt = mysqli_prepare($conn, "UPDATE mentorship_sessions SET rating = ?, feedback = ?, feedback_at = NOW() WHERE session_id = ? AND mentee_id = ?");
+    mysqli_stmt_bind_param($stmt, "isii", $rating, $comment_value, $session_id, $student_db_id);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    if ($sess['mentor_id']) {
+        notify($conn, $sess['mentor_id'], 'mentoring', ($sess['rating'] === null ? "New session feedback" : "Session feedback changed") . " ({$sess['subject_code']})",
+            "{$sess['mentee_name']} rated your session on " . date('D j M Y', strtotime($sess['session_date'])) . " $rating of 5."
+            . ($comment_value !== null ? ' "' . mb_substr($comment_value, 0, 160) . (mb_strlen($comment_value) > 160 ? '…' : '') . '"' : ''),
+            'lecturer/lecturer_dashboard.php#completed-sessions', "ms-fb:$session_id");
+    }
+    return [true, $sess['rating'] === null ? "Thank you. Your feedback was sent to your lecturer." : "Your feedback was updated."];
+}
+
+// Stars for a rating, with the number for screen readers.
+function rating_stars_html($rating) {
+    $rating = (int)$rating;
+    return '<span class="rating-text-stars" role="img" aria-label="' . $rating . ' out of 5 stars">'
+         . str_repeat('<i class="bi bi-star-fill star-text-icon" aria-hidden="true"></i>', $rating)
+         . str_repeat('<i class="bi bi-star star-text-icon" aria-hidden="true"></i>', 5 - $rating) . '</span>';
 }
 ?>

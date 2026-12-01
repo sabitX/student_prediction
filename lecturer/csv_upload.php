@@ -19,6 +19,7 @@ $user_id      = (int)$_SESSION['user_id'];
 $success_rows = [];
 $unchanged    = 0;
 $error_rows   = [];   // plain text — escaped when displayed
+$mail_jobs    = [];   // "subject|semester" => students.id whose marks changed (emailed after the page)
 $uploaded     = false;
 
 const CSV_COLUMNS  = ['student_id', 'subject_code', 'assignment', 'midterm', 'final_exam', 'attendance'];
@@ -188,6 +189,8 @@ if (isset($_POST['upload'])) {
                         $unchanged++;
                         continue;
                     }
+                    // Emailed once the page is sent (includes/marks_mail.php).
+                    $mail_jobs[$subject['id'] . '|' . $semester_id][] = (int)$student['id'];
 
                     // Result as the database calculates it (predictions view),
                     // so this report matches every other page exactly.
@@ -212,6 +215,7 @@ if (isset($_POST['upload'])) {
                 mysqli_rollback($conn);
                 error_log('csv_upload failed: ' . $e->getMessage());
                 $success_rows = [];
+                $mail_jobs    = [];
                 $upload_error = "A database error occurred, so no rows from this file were saved. Please try again.";
             }
             mysqli_stmt_close($stmt_student);
@@ -221,6 +225,16 @@ if (isset($_POST['upload'])) {
 }
 ?>
 <?php
+// Marks emails go out after this page is sent: hold the page in a buffer
+// so respond_then_continue() can send it whole first.
+if ($mail_jobs) {
+    require_once '../includes/marks_mail.php';
+    if (mail_is_configured()) {
+        ob_start();
+    } else {
+        $mail_jobs = [];
+    }
+}
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'CSV Bulk Upload';
@@ -519,4 +533,12 @@ dropZone.addEventListener('drop', (e) => {
     }
 });
 </script>
-<?php $page_scripts = ob_get_clean(); require '../includes/page_end.php'; ?>
+<?php $page_scripts = ob_get_clean(); require '../includes/page_end.php';
+if ($mail_jobs) {
+    respond_then_continue();
+    foreach ($mail_jobs as $class => $ids) {
+        [$mail_subject, $mail_semester] = array_map('intval', explode('|', $class));
+        send_marks_emails($conn, $ids, $mail_subject, $mail_semester, $_SESSION['full_name']);
+    }
+}
+?>

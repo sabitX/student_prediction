@@ -94,6 +94,15 @@ require '../includes/page_start.php';
                     <span class="text-muted d-block" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px;">Email</span>
                     <span class="fw-semibold" style="color:#1A3A5C;"><?php echo h($student['email']); ?></span>
                 </div>
+                <?php // Kept up to date by the student in My Details (student/profile.php). ?>
+                <div class="col-md-6 mb-3">
+                    <span class="text-muted d-block" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px;">Phone</span>
+                    <span class="fw-semibold" style="color:#1A3A5C;"><?php echo ($student['phone'] ?? '') !== '' ? h($student['phone']) : '<span class="text-muted fw-normal">Not given</span>'; ?></span>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <span class="text-muted d-block" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px;">Personal Email</span>
+                    <span class="fw-semibold text-break" style="color:#1A3A5C;"><?php echo ($student['personal_email'] ?? '') !== '' ? h($student['personal_email']) : '<span class="text-muted fw-normal">Not given</span>'; ?></span>
+                </div>
                 <div class="col-md-4 mb-3">
                     <span class="text-muted d-block" style="font-size:0.78rem; text-transform:uppercase; letter-spacing:0.5px;">Student ID</span>
                     <span class="fw-semibold" style="color:#1A3A5C;"><?php echo h($student['student_id']); ?></span>

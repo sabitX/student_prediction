@@ -26,6 +26,7 @@ const NOTIFICATION_TYPES = [
     'support'   => ['bi-life-preserver',      'Support'],
     'security'  => ['bi-shield-lock',         'Security'],
     'system'    => ['bi-calendar3',           'Semester'],
+    'announcement' => ['bi-megaphone',        'Announcement'],
 ];
 
 // Read notifications older than this are removed when the list is opened.
@@ -106,6 +107,19 @@ function notify_mark_group_read($conn, $group_key) {
         mysqli_stmt_close($stmt);
     } catch (mysqli_sql_exception $e) {
         error_log('SPTS notify_mark_group_read: ' . $e->getMessage());
+    }
+}
+
+// The thing is gone (e.g. a deleted announcement): remove the unread
+// notifications about it; read ones stay in the history.
+function notify_delete_group($conn, $group_key) {
+    try {
+        $stmt = mysqli_prepare($conn, "DELETE FROM notifications WHERE group_key = ? AND is_read = 0");
+        mysqli_stmt_bind_param($stmt, "s", $group_key);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    } catch (mysqli_sql_exception $e) {
+        error_log('SPTS notify_delete_group: ' . $e->getMessage());
     }
 }
 

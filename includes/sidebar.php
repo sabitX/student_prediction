@@ -24,6 +24,7 @@ $sidebar_menus = [
         ['lecturer_dashboard.php', 'bi-grid-1x2',       'Dashboard'],
         ['enter_marks.php',        'bi-pencil-square',  'Enter Marks'],
         ['csv_upload.php',         'bi-cloud-arrow-up', 'CSV Upload'],
+        ['announcements.php',      'bi-megaphone',      'Announcements'],
         ['audit_trail.php',        'bi-clock-history',  'Audit Trail'],
     ],
     'student' => [
@@ -31,11 +32,13 @@ $sidebar_menus = [
         ['predict.php',            'bi-calculator',     'What-If Calculator'],
         ['mentorship.php',         'bi-people',         'Mentorship'],
         ['transcript.php',         'bi-file-earmark-text', 'My Transcript'],
+        ['profile.php',            'bi-person-vcard',   'My Details'],
     ],
 ];
 
 // Detail pages highlight the list page they belong to.
-$sidebar_aliases = ['view_student.php' => 'manage_students.php', 'subject_outcomes.php' => 'manage_subjects.php'];
+$sidebar_aliases = ['view_student.php' => 'manage_students.php', 'subject_outcomes.php' => 'manage_subjects.php',
+                    'subject.php' => 'student_dashboard.php'];
 
 $sidebar_role   = $_SESSION['role'] ?? 'student';
 $sidebar_active = basename($_SERVER['PHP_SELF']);

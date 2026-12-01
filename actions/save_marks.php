@@ -50,6 +50,7 @@ $ctx = [
 
 $saved_count   = 0;
 $skipped_count = 0;
+$saved_ids     = [];   // students.id whose marks changed: they get an email
 
 mysqli_begin_transaction($conn);
 try {
@@ -91,6 +92,7 @@ try {
 
         if (save_student_marks($conn, $std_db_id, $subject_id, $semester_id, $marks, $ctx) === 'saved') {
             $saved_count++;
+            $saved_ids[] = $std_db_id;
         }
     }
     mysqli_commit($conn);
@@ -102,4 +104,14 @@ try {
 }
 
 header("Location: $back&saved=" . $saved_count . "&skipped=" . $skipped_count);
+
+// Email the students whose marks changed (includes/marks_mail.php), after
+// the lecturer's page is on its way.
+if ($saved_ids) {
+    require '../includes/marks_mail.php';
+    if (mail_is_configured()) {
+        respond_then_continue();
+        send_marks_emails($conn, $saved_ids, $subject_id, $semester_id, $ctx['user_name']);
+    }
+}
 exit();

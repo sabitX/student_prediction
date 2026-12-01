@@ -39,17 +39,57 @@ mysqli_stmt_execute($stmt_subs);
 $subjects = mysqli_stmt_get_result($stmt_subs);
 mysqli_stmt_close($stmt_subs);
 
+// ── CGPA goal planner: graded credits and grade points so far (the
+// transcript's rules, includes/progress.php), and the credits of subjects
+// not graded yet this semester as the default "still to come".
+// The same totals for this semester alone give the What-If's "your GPA
+// and CGPA with this grade".
+require '../includes/progress.php';
+$plan_credits = $plan_points = $plan_next_ungraded = $plan_sem_credits = $plan_sem_points = 0.0;
+foreach (student_semester_history($conn, $student_db_id) as $h) {
+    $this_semester = (int)$h['semester_id'] === (int)$semester_id;
+    foreach ($h['subjects'] as $s) {
+        if ($s['total'] !== null) {
+            $gp = grade_from_score($s['total'])[1] * $s['credits'];
+            $plan_credits += $s['credits'];
+            $plan_points  += $gp;
+            if ($this_semester) {
+                $plan_sem_credits += $s['credits'];
+                $plan_sem_points  += $gp;
+            }
+        } elseif ($this_semester) {
+            $plan_next_ungraded += $s['credits'];
+        }
+    }
+}
+$plan_next_credits = $plan_next_ungraded > 0 ? $plan_next_ungraded : 12;
+
 // ── SECURE AJAX: Fetch existing marks for selected subject ─────────────
-// Final exam is left out on purpose: it's the value being "what-if"-ed.
+// The final exam is the value being "what-if"-ed, unless it is already
+// marked: then the subject is finished and shown as its official result.
 if (isset($_GET['get_marks']) && isset($_GET['subject_id'])) {
     $subject_id = (int)$_GET['subject_id'];
 
-    $stmt_ajax = mysqli_prepare($conn, "SELECT p.assignment, p.midterm, p.attendance FROM performance p JOIN student_enrollments e ON e.id = p.enrollment_id
+    $stmt_ajax = mysqli_prepare($conn, "SELECT p.assignment, p.midterm, p.attendance, p.final_exam FROM performance p JOIN student_enrollments e ON e.id = p.enrollment_id
                                          WHERE e.student_id = ? AND e.subject_id = ? AND e.semester_id = ?");
     mysqli_stmt_bind_param($stmt_ajax, "iii", $student_db_id, $subject_id, $semester_id);
     mysqli_stmt_execute($stmt_ajax);
     $marks = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_ajax));
     mysqli_stmt_close($stmt_ajax);
+
+    // Once the final exam is marked the subject is finished: the page shows
+    // the official result instead of letting a "what if" contradict it.
+    $stmt_off = mysqli_prepare($conn, "SELECT pr.total_score, pr.result_status, sub.credit_hours FROM subjects sub
+                                       LEFT JOIN predictions pr ON pr.subject_id = sub.id AND pr.student_id = ? AND pr.semester_id = ?
+                                       WHERE sub.id = ?");
+    mysqli_stmt_bind_param($stmt_off, "iii", $student_db_id, $semester_id, $subject_id);
+    mysqli_stmt_execute($stmt_off);
+    $official = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_off));
+    mysqli_stmt_close($stmt_off);
+    $credits  = $official ? (float)$official['credit_hours'] : null;
+    if (!$official || $official['total_score'] === null) {
+        $official = null;
+    }
 
     // The subject's learning outcomes, so the page can show how a
     // hypothetical final exam score moves each one (includes/obe.php).
@@ -66,8 +106,12 @@ if (isset($_GET['get_marks']) && isset($_GET['subject_id'])) {
 
     header('Content-Type: application/json');
     // This subject's weights this semester, so the calculator matches the official total.
-    echo json_encode(($marks ?: ['assignment' => '', 'midterm' => '', 'attendance' => ''])
-                     + ['clos' => $clos, 'weights' => assessment_weights($conn, $subject_id, $semester_id)]);
+    echo json_encode(($marks ?: ['assignment' => '', 'midterm' => '', 'attendance' => '', 'final_exam' => ''])
+                     + ['clos' => $clos, 'weights' => assessment_weights($conn, $subject_id, $semester_id),
+                        'official_total'  => $official ? number_format((float)$official['total_score'], 1) : null,
+                        'official_score'  => $official ? (float)$official['total_score'] : null,
+                        'official_status' => $official['result_status'] ?? null,
+                        'credits'         => $credits]);
     exit();
 }
 ?>
@@ -136,7 +180,13 @@ $page_styles     = <<<'CSS'
             color: #065F46 !important;
             font-weight: 600;
         }
-        .locked-label { color: #059669; font-size: 0.75rem; font-weight: 600; }
+        .locked-label { color: #047857; font-size: 0.75rem; font-weight: 600; }
+        .goal-result { font-size: 0.9rem; line-height: 1.5; padding: 12px 14px; border-radius: 10px; border: 1px solid #E2E8F0; background: #F8FAFC; color: #334155; }
+        .goal-result.goal-ok   { background: #EAF4F4; border-color: #CDE5E5; color: #134E4A; }
+        .goal-result.goal-hard { background: #FBF0DC; border-color: #F0DDB4; color: #6B4206; }
+        [data-bs-theme="dark"] .goal-result { background: #16202E; border-color: #334155; color: #CBD5E1; }
+        [data-bs-theme="dark"] .goal-result.goal-ok   { background: #0E2A2C; border-color: #1E5457; color: #A5E4E6; }
+        [data-bs-theme="dark"] .goal-result.goal-hard { background: #2A2110; border-color: #5C4515; color: #F3D08A; }
         /* Shared rules this page does not use (keeps its original look). */
         .dashboard-card { margin-bottom: 0; }
         .form-label { font-weight: 400; }
@@ -201,11 +251,14 @@ require '../includes/page_start.php';
             <div class="col-6">
                 <label class="form-label fw-semibold" for="c_final" style="color:#0D7377;">
                     Final Exam <span class="weight-tag text-teal" data-component="final_exam" style="font-size:0.75rem;"></span>
+                    <span class="locked-label ms-1" id="label_final" style="display:none;">
+                        <i class="bi bi-lock-fill"></i> Database
+                    </span>
                 </label>
                 <input type="number" id="c_final" class="form-control input-target"
                        min="0" max="100" step="0.01"
                        placeholder="Hypothetical score" oninput="calcWhatIf()">
-                <small style="color:#0D7377; font-size:0.75rem; font-weight:600;" class="mt-1 d-block">
+                <small style="color:#0D7377; font-size:0.75rem; font-weight:600; display:block;" class="mt-1" id="final-hint">
                     <i class="bi bi-pencil-fill me-1"></i>Type target score here
                 </small>
             </div>
@@ -222,23 +275,30 @@ require '../includes/page_start.php';
             </div>
         </div>
 
+        <div id="finished-note" class="alert py-2 mb-4" role="status" style="display:none; font-size:0.88rem; background:#EAF4F4; border:1px solid #CDE5E5; color:#134E4A; border-radius:8px;">
+            <i class="bi bi-patch-check-fill me-1"></i><span id="finished-text"></span>
+        </div>
+
         <div id="be-warning" class="alert py-2 mb-4" style="display:none; font-size:0.88rem; background:#F9E5E5; border:1px solid #EECACA; color:#9B2C2C; border-radius:8px;">
             <i class="bi bi-exclamation-octagon-fill me-1"></i>
             Attendance is below <?php echo ATTENDANCE_BAR; ?>%. You may be <strong>barred from the final exam (BE)</strong>,
             whatever your other marks — speak to your lecturer now.
         </div>
 
-        <div class="card border-0 p-3 mb-4" style="background:#F8FAFC; border-radius:10px;">
+        <div class="card border-0 p-3 mb-4" id="need-final-card" style="background:#F8FAFC; border-radius:10px;">
             <h6 class="fw-bold mb-1" style="color:#1A3A5C;">
                 <i class="bi bi-bullseye me-1 text-primary"></i>
-                What Final Exam score do I need to Pass?
+                What do I need in the final exam?
             </h6>
-            <p class="text-muted mb-2" style="font-size:0.83rem;">
-                Fill Assignment, Midterm and Attendance — leave Final Exam blank.
+            <p class="text-muted mb-2" style="font-size:0.83rem;" id="targets-help">
+                Fill in Assignment, Midterm and Attendance to see the final exam mark each grade needs.
             </p>
-            <div id="min-final-box" style="display:none;">
-                <div class="alert py-2 mb-0" id="min-final-alert" style="font-size:0.88rem;">
-                    <span id="min-final-text"></span>
+            <div id="targets-box" style="display:none;">
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0 grade-targets table-scroll">
+                        <thead><tr><th>Grade</th><th>Total</th><th class="text-end">Final exam needed</th></tr></thead>
+                        <tbody id="targets-body"></tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -253,6 +313,38 @@ require '../includes/page_start.php';
                 <span style="color:#B91C1C;">&lt;50 Fail</span>
             </small>
         </div>
+    </div>
+
+    <!-- CGPA goal planner: what GPA the next results need for a target CGPA -->
+    <div class="dashboard-card mt-4" id="goal-planner">
+        <div class="card-header-title">
+            <i class="bi bi-flag text-primary"></i>CGPA Goal Planner
+        </div>
+        <p class="text-muted mb-3" style="font-size:0.88rem;">
+            <?php if ($plan_credits > 0): ?>
+                Your CGPA now is <strong style="color:#1A3A5C;"><?php echo number_format($plan_points / $plan_credits, 2); ?></strong>
+                over <?php echo rtrim(rtrim(number_format($plan_credits, 1), '0'), '.'); ?> graded credit hours.
+            <?php else: ?>
+                You have no graded subjects yet, so your first results set your CGPA.
+            <?php endif; ?>
+            See what GPA your next results need to reach a target.
+        </p>
+        <div class="row g-3">
+            <div class="col-6">
+                <label class="form-label fw-semibold" for="goal_cgpa">Target CGPA</label>
+                <input type="number" id="goal_cgpa" class="form-control" min="0" max="4" step="0.01"
+                       value="<?php echo $plan_credits > 0 ? number_format(min(4, $plan_points / $plan_credits), 2, '.', '') : '3.00'; ?>" oninput="planGoal()">
+            </div>
+            <div class="col-6">
+                <label class="form-label fw-semibold" for="goal_credits">Credit hours still to come</label>
+                <input type="number" id="goal_credits" class="form-control" min="1" max="200" step="0.5"
+                       value="<?php echo rtrim(rtrim(number_format($plan_next_credits, 1, '.', ''), '0'), '.'); ?>" oninput="planGoal()">
+            </div>
+        </div>
+        <small class="text-muted d-block mt-1" style="font-size:0.75rem;">
+            <?php echo $plan_next_ungraded > 0 ? 'Filled in with the credit hours of your subjects not graded yet this semester.' : 'A typical semester is about 12 credit hours.'; ?>
+        </small>
+        <div class="goal-result mt-3" id="goal-result" role="status"></div>
     </div>
     </div>
 
@@ -280,10 +372,11 @@ require '../includes/page_start.php';
                     </div>
                 </div>
 
-                <div class="text-center mb-4">
+                <div class="text-center mb-3">
                     <span id="result-badge" class="badge px-4 py-2"
                           style="border-radius:30px; font-size:1.1rem; font-weight:600;">—</span>
                 </div>
+                <div id="grade-effect" class="goal-result mb-3" role="status" style="display:none;"></div>
 
                 <div id="result-advice-box" class="alert py-2 text-center mb-4"
                      style="font-size:0.88rem; border-radius:8px;">
@@ -425,16 +518,19 @@ function loadExistingMarks(subjectId) {
     const tField = document.getElementById('c_attendance');
     const fField = document.getElementById('c_final');
 
-    [aField, mField, tField].forEach(f => {
+    [aField, mField, tField, fField].forEach(f => {
         f.value = '';
         f.classList.remove('locked-field');
         f.readOnly = false;
     });
-    ['label_assignment','label_midterm','label_attendance'].forEach(id => {
+    ['label_assignment','label_midterm','label_attendance','label_final'].forEach(id => {
         document.getElementById(id).style.display = 'none';
     });
-    fField.value = '';
+    document.getElementById('finished-note').style.display = 'none';
+    document.getElementById('final-hint').style.display = 'block';
+    document.getElementById('need-final-card').style.display = '';
     subjectClos = [];
+    subjectInfo = null;
     setWeights(DEFAULT_WEIGHTS);
     calcWhatIf();
 
@@ -444,6 +540,7 @@ function loadExistingMarks(subjectId) {
         .then(r => r.json())
         .then(data => {
             subjectClos = data.clos || [];
+            subjectInfo = { credits: data.credits, officialScore: data.official_score };
             setWeights(data.weights || DEFAULT_WEIGHTS);
             if (data.assignment !== '' && data.assignment !== null) {
                 aField.value = data.assignment;
@@ -462,6 +559,20 @@ function loadExistingMarks(subjectId) {
                 tField.classList.add('locked-field');
                 tField.readOnly = true;
                 document.getElementById('label_attendance').style.display = 'inline';
+            }
+            // Final exam already marked: the subject is finished. Show its
+            // official result; there is nothing left to "what if".
+            if (data.final_exam !== '' && data.final_exam !== null && data.final_exam !== undefined) {
+                fField.value = data.final_exam;
+                fField.classList.add('locked-field');
+                fField.readOnly = true;
+                document.getElementById('label_final').style.display = 'inline';
+                document.getElementById('final-hint').style.display = 'none';
+                document.getElementById('need-final-card').style.display = 'none';
+                document.getElementById('finished-text').textContent = data.official_total !== null
+                    ? `This subject is finished: your official total is ${data.official_total}% (${data.official_status}). The calculator shows how it was worked out; nothing here can change it.`
+                    : 'Your final exam is already marked, so this subject is finished.';
+                document.getElementById('finished-note').style.display = 'block';
             }
             calcWhatIf();
         });
@@ -530,10 +641,146 @@ function renderClos(values) {
     });
 }
 
+// ── CGPA goal planner ──────────────────────────────────────────────────
+// Needed GPA = (target × (credits so far + credits to come) − points so far)
+//              ÷ credits to come, on the transcript's 4.00 scale.
+const PLAN_CREDITS = <?php echo json_encode($plan_credits); ?>;
+const PLAN_POINTS  = <?php echo json_encode($plan_points); ?>;
+// The transcript's grades, best first: [lowest total, letter, grade point]
+// (GRADE_SCALE in includes/progress.php).
+const GRADE_SCALE = <?php echo json_encode(GRADE_SCALE); ?>;
+const TARGET_GRADES_MIN = <?php echo (int)TARGET_GRADES_MIN; ?>;
+const PASS_MARK = <?php echo (int)PASS_MARK; ?>;
+const SEM_CREDITS = <?php echo json_encode($plan_sem_credits); ?>;
+const SEM_POINTS  = <?php echo json_encode($plan_sem_points); ?>;
+function gradeFor(total) {
+    const t = Math.round(total * 100) / 100;   // the database rounds totals to 2 decimals
+    return GRADE_SCALE.find(g => t >= g[0]) || GRADE_SCALE[GRADE_SCALE.length - 1];
+}
+// Lowest grade (and score) that earns at least a given grade point.
+const GRADE_STEPS = GRADE_SCALE.filter(g => g[2] > 0).map(g => [g[1], g[2], g[0]]).reverse();
+// The selected subject's credit hours and official result (from get_marks).
+let subjectInfo = null;
+function planGoal() {
+    const out = document.getElementById('goal-result');
+    const target = parseFloat(document.getElementById('goal_cgpa').value);
+    const credits = parseFloat(document.getElementById('goal_credits').value);
+    out.className = 'goal-result mt-3';
+    if (isNaN(target) || target < 0 || target > 4 || isNaN(credits) || credits <= 0) {
+        out.textContent = 'Enter a target CGPA from 0.00 to 4.00 and the credit hours still to come.';
+        return;
+    }
+    const need = (target * (PLAN_CREDITS + credits) - PLAN_POINTS) / credits;
+    if (need > 4) {
+        const best = (PLAN_POINTS + 4 * credits) / (PLAN_CREDITS + credits);
+        out.classList.add('goal-hard');
+        out.textContent = `A CGPA of ${target.toFixed(2)} isn't reachable over the next ${credits} credit hours: even a perfect 4.00 GPA would bring it to ${best.toFixed(2)}. Try a lower target or more credit hours.`;
+    } else if (need <= 0) {
+        out.classList.add('goal-ok');
+        out.textContent = `You'll stay at a CGPA of ${target.toFixed(2)} or above whatever your next ${credits} credit hours bring.`;
+    } else {
+        const step = GRADE_STEPS.find(g => g[1] >= need - 0.0001) || GRADE_STEPS[GRADE_STEPS.length - 1];
+        out.classList.add('goal-ok');
+        out.innerHTML = '';
+        const strong = document.createElement('strong');
+        strong.textContent = `GPA ${need.toFixed(2)}`;
+        out.append('You need a ', strong, ` over the next ${credits} credit hours: about ${step[0]} (${step[2]}% or more) in each subject.`);
+    }
+}
+document.addEventListener('DOMContentLoaded', planGoal);
+
 // The CLO list picks colours for the theme when drawn: redraw on a switch.
 if (window.sptsOnThemeChange) sptsOnThemeChange(function () {
     const v = id => document.getElementById(id).value;
     renderClos({ assignment: v('c_assignment'), midterm: v('c_midterm'), final_exam: v('c_final'), attendance: v('c_attendance') });
+});
+
+// Final exam needed for each grade from A+ down to C, with the other
+// three marks as entered (final_exam_targets() in includes/progress.php).
+function renderTargets(aVal, mVal, tVal) {
+    const box = document.getElementById('targets-box');
+    const help = document.getElementById('targets-help');
+    if (aVal === '' || mVal === '' || tVal === '') {
+        box.style.display = 'none';
+        help.textContent = 'Fill in Assignment, Midterm and Attendance to see the final exam mark each grade needs.';
+        return;
+    }
+    const points = parseFloat(aVal) * weights.assignment + parseFloat(mVal) * weights.midterm + parseFloat(tVal) * weights.attendance;
+    const body = document.getElementById('targets-body');
+    body.replaceChildren();
+    GRADE_SCALE.filter(g => g[0] >= TARGET_GRADES_MIN).forEach(([min, letter, gp]) => {
+        const needed = (min - points) / weights.final_exam;
+        const tr = document.createElement('tr');
+        if (min === PASS_MARK) tr.className = 'is-pass-mark';
+        const g = document.createElement('td');
+        g.innerHTML = '<strong></strong> <span class="text-muted small"></span>';
+        g.children[0].textContent = letter;
+        g.children[1].textContent = gp.toFixed(2);
+        if (min === PASS_MARK) {
+            const pm = document.createElement('span');
+            pm.className = 'target-text-pass';
+            pm.textContent = 'Pass mark';
+            g.append(pm);
+        }
+        const tot = document.createElement('td');
+        tot.textContent = min + '%+';
+        const need = document.createElement('td');
+        need.className = 'text-end';
+        if (needed <= 0) {
+            need.innerHTML = '<span class="target-text-ok"><i class="bi bi-check-circle-fill me-1"></i>Already reached</span>';
+        } else if (needed > 100) {
+            need.innerHTML = '<span class="target-text-no">Out of reach</span>';
+        } else {
+            const strong = document.createElement('strong');
+            strong.textContent = (Math.ceil(Math.round(needed * 1e7) / 1e6) / 10).toString() + '%';
+            need.append(strong);
+        }
+        tr.append(g, tot, need);
+        body.append(tr);
+    });
+    help.textContent = 'With the marks above, you need at least this in the final exam:';
+    box.style.display = 'block';
+}
+
+// The grade a total earns, and what it would do to this semester's GPA and
+// your CGPA (graded subjects only, as on the transcript).
+function renderGradeEffect(total) {
+    const out = document.getElementById('grade-effect');
+    if (total === null) {
+        out.style.display = 'none';
+        return;
+    }
+    const [, letter, gp] = gradeFor(total);
+    out.replaceChildren();
+    const strong = document.createElement('strong');
+    strong.textContent = `Grade ${letter}`;
+    out.append(strong, ` · ${gp.toFixed(2)} grade points`);
+    if (subjectInfo && subjectInfo.credits) {
+        const c = subjectInfo.credits;
+        let semC = SEM_CREDITS, semP = SEM_POINTS, allC = PLAN_CREDITS, allP = PLAN_POINTS;
+        if (subjectInfo.officialScore !== null) {   // already graded: replace its grade, don't add it twice
+            const old = gradeFor(subjectInfo.officialScore)[2] * c;
+            semC -= c; semP -= old; allC -= c; allP -= old;
+        }
+        semC += c; semP += gp * c; allC += c; allP += gp * c;
+        const line = document.createElement('div');
+        line.className = 'mt-1';
+        line.style.fontSize = '0.84rem';
+        line.textContent = (subjectInfo.officialScore !== null ? 'Your semester GPA is ' : 'With this grade, your semester GPA would be ')
+            + `${(semP / semC).toFixed(2)} and your CGPA ${(allP / allC).toFixed(2)} (graded subjects only).`;
+        out.append(line);
+    }
+    out.style.display = 'block';
+}
+
+// Opened from a subject page (predict.php?subject=ID): pick that subject.
+document.addEventListener('DOMContentLoaded', () => {
+    const wanted = new URLSearchParams(location.search).get('subject');
+    const select = document.getElementById('subject_select');
+    if (wanted && [...select.options].some(o => o.value === wanted)) {
+        select.value = wanted;
+        loadExistingMarks(wanted);
+    }
 });
 
 function calcWhatIf() {
@@ -558,6 +805,7 @@ function calcWhatIf() {
     if (!anyFilled) {
         resultBox.style.display = 'none';
         emptyBox.style.display  = 'block';
+        renderTargets(aVal, mVal, tVal);
         return;
     }
 
@@ -597,6 +845,11 @@ function calcWhatIf() {
     badge.className        = `badge fs-5 px-4 py-2 ${badgeText}`;
     badge.style.background = color;
 
+    // A finished subject (final exam marked) shows its result, not a prediction.
+    if (document.getElementById('c_final').readOnly && status !== '—') {
+        advice = `Final result: ${status}. This subject is finished.`;
+    }
+
     const advBox = document.getElementById('result-advice-box');
     advBox.className = `alert py-2 text-center mb-3 ${adviceClass}`;
     document.getElementById('result-advice').textContent = advice;
@@ -606,31 +859,9 @@ function calcWhatIf() {
     document.getElementById('b_final').textContent      = f > 0 ? (f*weights.final_exam).toFixed(1) : '—';
     document.getElementById('b_attendance').textContent = t > 0 ? (t*weights.attendance).toFixed(1) : '—';
 
-    const minBox   = document.getElementById('min-final-box');
-    const minText  = document.getElementById('min-final-text');
-    const minAlert = document.getElementById('min-final-alert');
-
-    if (fVal === '' && (aVal !== '' || mVal !== '' || tVal !== '')) {
-        const withoutFinal = (a*weights.assignment) + (m*weights.midterm) + (t*weights.attendance);
-        const needed = (60 - withoutFinal) / weights.final_exam;
-        if (needed <= 0) {
-            minText.innerHTML  = '✅ You will <strong>Pass</strong> regardless of your Final Exam score.';
-            minAlert.className = 'alert alert-success py-2 mb-0 border-success';
-        } else if (needed <= 100) {
-            minText.innerHTML  = `To <strong>Pass</strong>, you need at least <strong>${needed.toFixed(1)}%</strong> in your Final Exam.`;
-            minAlert.className = needed > 80
-                ? 'alert alert-danger py-2 mb-0 border-danger text-danger'
-                : 'alert alert-warning py-2 mb-0 border-warning text-dark';
-        } else {
-            minText.innerHTML  = '❌ Even with 100% in Final Exam, you <strong>cannot Pass</strong>.';
-            minAlert.className = 'alert alert-danger py-2 mb-0 border-danger text-danger';
-        }
-        minBox.style.display = 'block';
-    } else {
-        minBox.style.display = 'none';
-    }
-
+    renderTargets(aVal, mVal, tVal);
     const allFilled = aVal !== '' && mVal !== '' && fVal !== '' && tVal !== '';
+    renderGradeEffect(allFilled ? total : null);
     if (allFilled && total < 60) {
         const isAtRisk = total >= 50;
         const header   = document.getElementById('modal-header');

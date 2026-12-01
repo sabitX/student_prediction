@@ -53,9 +53,12 @@ if (isset($_POST['log_cqi']) && csrf_verify()) {
 // Rules (valid status transitions, clash check, future dates) live in
 // includes/mentorship.php and only touch this lecturer's own sessions.
 if (isset($_POST['session_action']) && isset($_POST['sid']) && csrf_verify()) {
-    [$ok, $msg] = mentor_session_action($conn, (int)$user_id, (int)$_POST['sid'], is_string($_POST['session_action']) ? $_POST['session_action'] : '', is_string($_POST['new_date'] ?? null) ? $_POST['new_date'] : '');
+    $session_action = is_string($_POST['session_action']) ? $_POST['session_action'] : '';
+    [$ok, $msg] = mentor_session_action($conn, (int)$user_id, (int)$_POST['sid'], $session_action,
+                                        is_string($_POST['new_date'] ?? null) ? $_POST['new_date'] : '',
+                                        is_string($_POST['mentor_notes'] ?? null) ? $_POST['mentor_notes'] : '');
     $_SESSION['dashboard_flash'] = ['ok' => $ok, 'msg' => $msg];
-    header("Location: lecturer_dashboard.php");
+    header("Location: lecturer_dashboard.php" . (in_array($session_action, ['complete', 'notes'], true) ? '#completed-sessions' : '#mentorship'));
     exit();
 }
 $flash = $_SESSION['dashboard_flash'] ?? null;
@@ -114,6 +117,28 @@ mysqli_stmt_bind_param($stmt_appr, "i", $user_id);
 mysqli_stmt_execute($stmt_appr);
 $approved_sessions = mysqli_stmt_get_result($stmt_appr);
 mysqli_stmt_close($stmt_appr);
+
+// Sessions completed in the last COMPLETED_DAYS days, with my notes and the
+// student's rating (includes/mentorship.php), and my average rating overall.
+const COMPLETED_DAYS = 90;
+$stmt_done = mysqli_prepare($conn,
+    "SELECT ms.session_id, ms.session_date, ms.mentor_notes, ms.rating, ms.feedback, sub.subject_code, sub.subject_name,
+            u.full_name AS mentee_name, s.student_id AS mentee_student_id
+     FROM mentorship_sessions ms
+     JOIN subjects sub ON ms.subject_id = sub.id
+     JOIN students s ON ms.mentee_id = s.id
+     JOIN users u ON s.user_id = u.id
+     WHERE ms.mentor_id = ? AND ms.status = 'Completed' AND ms.session_date >= NOW() - INTERVAL " . COMPLETED_DAYS . " DAY
+     ORDER BY ms.session_date DESC LIMIT 20");
+mysqli_stmt_bind_param($stmt_done, "i", $user_id);
+mysqli_stmt_execute($stmt_done);
+$completed_sessions = mysqli_fetch_all(mysqli_stmt_get_result($stmt_done), MYSQLI_ASSOC);
+mysqli_stmt_close($stmt_done);
+$stmt_avg = mysqli_prepare($conn, "SELECT AVG(rating) AS avg_rating, COUNT(rating) AS ratings FROM mentorship_sessions WHERE mentor_id = ? AND status = 'Completed'");
+mysqli_stmt_bind_param($stmt_avg, "i", $user_id);
+mysqli_stmt_execute($stmt_avg);
+$my_rating = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt_avg));
+mysqli_stmt_close($stmt_avg);
 
 // ── Mid-semester early-warning roster: my students whose final exam isn't
 // marked yet and whose marks so far raise a flag, most serious first.
@@ -505,7 +530,7 @@ require '../includes/page_start.php';
         </div>
 
         <!-- Mentorship Session Requests -->
-        <div class="dashboard-card">
+        <div class="dashboard-card" id="mentorship">
             <div class="card-header-title">
                 <i class="bi bi-calendar-check text-primary"></i>Mentorship Sessions
                 <?php if ($pending_count > 0): ?>
@@ -605,12 +630,11 @@ require '../includes/page_start.php';
                                 <button type="submit" class="btn btn-action btn-decline me-1"><i class="bi bi-x-lg me-1"></i>Cancel</button>
                             </form>
                             <?php if (strtotime($sess['session_date']) <= time()): ?>
-                            <form method="POST" class="d-inline" onsubmit="return confirm('Mark this session as completed?');">
-                                <?php echo csrf_field(); ?>
-                                <input type="hidden" name="sid" value="<?php echo $sess['session_id']; ?>">
-                                <input type="hidden" name="session_action" value="complete">
-                                <button type="submit" class="btn btn-action btn-complete"><i class="bi bi-check2-all me-1"></i>Complete</button>
-                            </form>
+                            <button type="button" class="btn btn-action btn-complete" data-bs-toggle="modal" data-bs-target="#notesModal"
+                                    data-sid="<?php echo (int)$sess['session_id']; ?>" data-action="complete" data-notes=""
+                                    data-title="<?php echo h('Complete the session with ' . $sess['mentee_name'] . ' (' . $sess['subject_code'] . ', ' . date('d M Y', strtotime($sess['session_date'])) . ')'); ?>">
+                                <i class="bi bi-check2-all me-1"></i>Complete
+                            </button>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -622,6 +646,66 @@ require '../includes/page_start.php';
             <div class="empty-state">
                 <i class="bi bi-calendar"></i>
                 <p class="mb-0">No upcoming approved sessions.</p>
+            </div>
+            <?php endif; ?>
+
+            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2 mt-4 mb-3" id="completed-sessions" style="scroll-margin-top:76px;">
+                <h6 class="fw-bold mb-0" style="font-size:0.82rem; color:#64748B; text-transform:uppercase; letter-spacing:0.5px;">Recently Completed</h6>
+                <?php if ((int)$my_rating['ratings'] > 0): ?>
+                    <span class="small text-muted">Your average rating: <?php echo rating_stars_html(round($my_rating['avg_rating'])); ?>
+                        <strong><?php echo number_format($my_rating['avg_rating'], 1); ?></strong> from <?php echo (int)$my_rating['ratings']; ?> rating<?php echo $my_rating['ratings'] == 1 ? '' : 's'; ?></span>
+                <?php endif; ?>
+            </div>
+            <?php if ($completed_sessions): ?>
+            <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" style="font-size:0.88rem;">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-3">Student</th>
+                        <th>Subject</th>
+                        <th>Date</th>
+                        <th>Your notes</th>
+                        <th class="pe-3">Student's feedback</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($completed_sessions as $done): ?>
+                    <tr>
+                        <td class="ps-3">
+                            <strong style="color:#1A3A5C;"><?php echo h($done['mentee_name']); ?></strong><br>
+                            <span class="text-muted" style="font-size:0.75rem;"><?php echo h($done['mentee_student_id']); ?></span>
+                        </td>
+                        <td><strong><?php echo h($done['subject_code']); ?></strong><br><span class="text-muted" style="font-size:0.75rem;"><?php echo h($done['subject_name']); ?></span></td>
+                        <td class="text-nowrap"><?php echo date('d M Y', strtotime($done['session_date'])); ?></td>
+                        <td style="max-width:260px; font-size:0.8rem;">
+                            <?php if ($done['mentor_notes']): ?>
+                                <span class="d-block text-break" style="color:#475569; white-space:pre-line;"><?php echo h($done['mentor_notes']); ?></span>
+                            <?php else: ?>
+                                <span class="text-muted">No notes yet.</span>
+                            <?php endif; ?>
+                            <button type="button" class="btn btn-link btn-sm p-0" style="font-size:0.78rem;" data-bs-toggle="modal" data-bs-target="#notesModal"
+                                    data-sid="<?php echo (int)$done['session_id']; ?>" data-action="notes" data-notes="<?php echo h($done['mentor_notes'] ?? ''); ?>"
+                                    data-title="<?php echo h('Notes for ' . $done['mentee_name'] . ' (' . $done['subject_code'] . ', ' . date('d M Y', strtotime($done['session_date'])) . ')'); ?>">
+                                <?php echo $done['mentor_notes'] ? 'Edit notes' : 'Add notes'; ?>
+                            </button>
+                        </td>
+                        <td class="pe-3" style="max-width:260px; font-size:0.8rem;">
+                            <?php if ($done['rating'] !== null): ?>
+                                <?php echo rating_stars_html($done['rating']); ?>
+                                <?php if ($done['feedback']): ?><span class="d-block text-break mt-1" style="color:#475569;">"<?php echo h($done['feedback']); ?>"</span><?php endif; ?>
+                            <?php else: ?>
+                                <span class="text-muted">Not rated yet</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+            </div>
+            <?php else: ?>
+            <div class="empty-state">
+                <i class="bi bi-check2-all"></i>
+                <p class="mb-0">No sessions completed in the last <?php echo COMPLETED_DAYS; ?> days.</p>
             </div>
             <?php endif; ?>
         </div>
@@ -650,6 +734,34 @@ ob_start();
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save New Time</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Session notes: when completing a session, or later -->
+<div class="modal fade" id="notesModal" tabindex="-1" aria-labelledby="notesModalTitle">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius:12px; border:none;">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold" id="notesModalTitle" style="color:#1A3A5C;"><i class="bi bi-journal-text me-2"></i><span id="notes_heading">Session notes</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="sid" id="notes_sid">
+                <input type="hidden" name="session_action" id="notes_action">
+                <div class="modal-body">
+                    <p class="small text-muted" id="notes_title"></p>
+                    <label class="form-label fw-semibold" for="notes_text">Notes for the student <span class="text-muted fw-normal">(optional)</span></label>
+                    <textarea name="mentor_notes" id="notes_text" class="form-control" rows="5" maxlength="<?php echo MENTOR_NOTES_MAX; ?>"
+                              placeholder="e.g. We went through normalisation up to 3NF. Practise questions 4 to 7 from the tutorial sheet before the final."></textarea>
+                    <small class="text-muted d-block mt-1">The student reads these on their Mentorship page. Up to <?php echo MENTOR_NOTES_MAX; ?> characters.</small>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" id="notes_submit">Save</button>
                 </div>
             </form>
         </div>
@@ -691,6 +803,16 @@ ob_start();
 document.getElementById('rescheduleModal').addEventListener('show.bs.modal', function (e) {
     document.getElementById('reschedule_sid').value = e.relatedTarget.dataset.sid;
     document.getElementById('reschedule_student').textContent = e.relatedTarget.dataset.student;
+});
+document.getElementById('notesModal').addEventListener('show.bs.modal', function (e) {
+    const d = e.relatedTarget.dataset;
+    const completing = d.action === 'complete';
+    document.getElementById('notes_sid').value          = d.sid;
+    document.getElementById('notes_action').value       = d.action;
+    document.getElementById('notes_text').value         = d.notes;
+    document.getElementById('notes_title').textContent  = d.title;
+    document.getElementById('notes_heading').textContent = completing ? 'Complete session' : 'Session notes';
+    document.getElementById('notes_submit').textContent  = completing ? 'Mark as completed' : 'Save notes';
 });
 document.getElementById('cqiModal').addEventListener('show.bs.modal', function (e) {
     const d = e.relatedTarget.dataset;
