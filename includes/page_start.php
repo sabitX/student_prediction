@@ -45,7 +45,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
-    <link href="../assets/css/tour.css?v=2" rel="stylesheet">
+    <link href="../assets/css/tour.css?v=3" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">

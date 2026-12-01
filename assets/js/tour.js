@@ -144,7 +144,10 @@
             '<button type="button" class="tour-next">' + (i < steps.length - 1 ? 'Next' : nextPage ? 'Next: ' + nextPage[1] + ' \u2192' : jpos > -1 ? 'Finish tour' : 'Got it') + '</button></span></div>';
         box.querySelector('.tour-title').textContent = s[1];
         box.querySelector('.tour-text').textContent = s[2];
-        box.querySelector('.tour-skip').onclick = function () { close(); };
+        box.querySelector('.tour-skip').onclick = function () {
+            try { localStorage.setItem('spts-tour-off:' + user, '1'); } catch (e) {}   // no more automatic tours
+            close();
+        };
         box.querySelector('.tour-next').onclick = function () { go(1); };
         if (i > 0) box.querySelector('.tour-back').onclick = function () { go(-1); };
         place();
@@ -188,9 +191,8 @@
     btn.addEventListener('click', start);
     var seen = false;
     try { seen = localStorage.getItem(key) === '1'; } catch (e) {}
-    var done = false;
-    try { done = localStorage.getItem('spts-tour-done:' + user) === '1'; } catch (e) {}
-    if (!done) btn.classList.add('tour-btn-new');   // gentle pulse until the full tour is finished
+    var off = false;
+    try { off = localStorage.getItem('spts-tour-off:' + user) === '1' || localStorage.getItem('spts-tour-done:' + user) === '1'; } catch (e) {}
     if (forced) history.replaceState(null, '', location.pathname + location.search.replace(/([?&])tour=1(&|$)/, '$1').replace(/[?&]$/, ''));
-    if (!seen || forced) setTimeout(start, forced ? 300 : 600);
+    if (forced || (!seen && !off)) setTimeout(start, forced ? 300 : 600);
 })();
