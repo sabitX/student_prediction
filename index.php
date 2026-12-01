@@ -36,6 +36,11 @@ $student_join = $registration_open ? ['auth/register.php', 'Register'] : ['auth/
     @font-face { font-family: "Libre Franklin"; font-style: normal; font-weight: 800; font-display: swap;
                  src: url("assets/fonts/libre-franklin-800-latin.woff2") format("woff2"); }
     body { font-family: 'Inter', system-ui, sans-serif; background: #E6E8E2; color: #1A1A2E; margin: 0; }
+    /* Faint university logo behind the page (behind content, never over it) */
+    .bg-logo { position: fixed; inset: 0; margin: auto; width: 80vw; height: 80vh; pointer-events: none; z-index: 0;
+               background: url('assets/images/nilai_logo.png') center / contain no-repeat; opacity: 0.05; filter: grayscale(100%); }
+    main, .site-footer { position: relative; z-index: 1; }
+    [data-bs-theme="dark"] .bg-logo { opacity: 0.06; filter: grayscale(100%) invert(1); }
     .skip-link { position: absolute; left: -999px; top: 8px; background: #fff; color: #1A3A5C; padding: 8px 14px; border-radius: 6px; z-index: 200; }
     .skip-link:focus { left: 12px; }
 
@@ -128,6 +133,7 @@ $student_join = $registration_open ? ['auth/register.php', 'Register'] : ['auth/
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
+<div class="bg-logo" aria-hidden="true"></div>
 
 <header class="top-nav">
     <a class="brand" href="index.php" aria-label="SPTS home, Nilai University">
