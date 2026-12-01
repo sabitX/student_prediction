@@ -165,12 +165,15 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 - Logout
 
 ### 5.1 Dashboard — [admin_dashboard.php](admin/admin_dashboard.php)
-- **KPI cards:** students, active subjects, assessments recorded this semester, number failing.
+- **Heading** with the current intakes, marked "(ended)" once a semester's end date has passed.
+- **Summary cards**, each linking to its page: Students (and how many take subjects this semester), Subjects Running (subjects with students, out of those offered), Results In (enrolments with marks, out of all enrolments), and Failing Results (with the at-risk count; opens the at-risk CSV).
+- **To Do** ([includes/admin_todo.php](includes/admin_todo.php)): what is waiting for an admin, each with a link: a level with no active semester or whose active semester has ended, pending account requests, support requests nobody has picked up, classes with students but no lecturer, students with no subjects this semester, and email not set up.
+- **Email:** whether outgoing mail is set up (server, security, sender; never the password), the last test this month, and **Send a test email to me** (to the signed-in admin's address). A failed test says why (not set up, cannot connect, or the server's reply), and every test is audited.
 - **Charts:**
   - status-distribution doughnut for the active semester
   - average score for each active subject, with each bar coloured by status
   - **PLO attainment**: share of student CLO results this semester that met each PLO's target, against the class KPI
-- **CLOs below target (CQI):** every CLO under its class KPI this semester, and whether the lecturer has logged an action.
+- **CLOs below target (CQI):** every CLO under its class KPI this semester, and whether the lecturer has logged an action. Those without an action come first; the first six show and **Show all** opens the rest.
 - **Support Requests:** Open and In Progress counts, and the latest unresolved requests with links.
 - **Student table:** subjects enrolled and average score this semester. It has live search and a link to each profile.
 - **Downloads:** Results CSV (every enrolment this semester) and At-risk list CSV.
@@ -180,6 +183,7 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 - **Set Active**: exactly one semester is active at a time.
 - Delete a semester only if it has no enrolments or marks.
 - Each semester shows its enrolment and mark-record counts.
+- **Ended semesters:** a semester past its end date has an **Ended** badge. If it is still the level's active one, the level tab says "(ended)" and a warning explains that new marks and enrolments still go into it, pointing to the next semester to set active (or to Add Semester if there is none).
 - **Downloads** for any semester with enrolments: **Results** CSV (every enrolment: marks, weights, total, status, remark such as BE) and **At-risk** CSV (At Risk / Fail results plus early warnings before the final, with reasons and whether the student was emailed). Each export is recorded in the audit log; cells that would run as spreadsheet formulas are neutralised.
 - Activating a semester also carries each subject's **assessment weights** over to subjects with no weights and no marks there yet.
 
@@ -216,11 +220,13 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 
 ### 5.6 View Student — [view_student.php](admin/view_student.php)
 - **Progress Across Semesters:** GPA and CGPA for every semester as a trend chart (once two semesters have grades) and a table with the average, subjects graded and the change from the previous semester.
-- Profile (including the phone number and personal email the student keeps up to date in My Details), plus results for **every semester**: semester, subject, four marks ("—" if not assessed), total, and status.
+- Profile (including the phone number and personal email the student keeps up to date in My Details), plus **Subjects and Results** for every semester: semester, subject, four marks ("—" if not assessed), total, and result ("Not marked" until there is one).
+- **Actions:** Edit programme or year (opens the student in the Students list), Enrolments (their level's intake), Email student, and Reset password, which comes back to this page with the outcome.
 
 ### 5.7 Staff — [manage_lecturers.php](admin/manage_lecturers.php)
 - **Add staff account:** lecturer or **administrator**. Email is validated, and the temporary password must be changed at first login.
 - **List:** lecturers and admins, with an Administrator badge, assigned subjects and creation date.
+- **Edit** any staff account's name and sign-in email, administrators included. The email must be valid and unused. The person stays signed in, sees the new name at once, and gets a notification (with the new sign-in email if it changed). Their mentoring sessions show the new name; the audit log records old → new, and older audit entries keep the name they were made under.
 - **Reset** a lecturer's password (becomes temporary).
 - **Delete** a lecturer. Their audit history, past sessions and the record of which subjects they taught in each semester are **kept** (migration 017); their subjects this semester become unassigned and their upcoming sessions are declined.
 
@@ -234,7 +240,8 @@ Sidebar (shared, [includes/sidebar.php](includes/sidebar.php)):
 ### 5.9 Audit Log — [audit_logs.php](admin/audit_logs.php)
 - Every mark change by every lecturer, including lecturers since deleted.
 - Each entry records old → new values.
-- Filter by lecturer, action and text (for example a Student ID or subject code). Shows the latest 500 entries.
+- Filter by person (with their role), action and text (for example a Student ID or subject code). Shows the latest 500 entries.
+- The **Person** column shows each actor's name and role (Administrator, Lecturer, Student), "Account deleted" for people since removed, and System for automatic entries. Early mark entries that named a subject by its database id are shown with the subject code.
 
 ---
 

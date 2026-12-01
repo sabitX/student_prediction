@@ -52,6 +52,14 @@ $perf_count = mysqli_num_rows($perf_query);
 
 // GPA and CGPA per semester (includes/progress.php).
 $history = student_semester_history($conn, $id);
+$student_level = level_group_for($student['academic_level']);
+
+// A password reset started here comes back with its message (manage_students.php).
+require '../includes/csrf.php';
+require_once '../includes/flash.php';
+$flash   = flash_take();
+$success = $flash['success'] ?? '';
+$issued  = $flash['issued'] ?? null;
 ?>
 <?php
 // Shared head, topbar and sidebar (includes/page_start.php); only this
@@ -66,6 +74,11 @@ $page_styles     = <<<'CSS'
         .table > tbody > tr > td { vertical-align: middle; font-size: 0.88rem; color: #334155; padding: 16px 12px; border-color: #F8FAFC; }
         /* Shared rules this page does not use (keeps its original look). */
         .page-header { gap: normal; }
+        /* On the grey page background the outline buttons need a white face to stay readable. */
+        :root:not([data-bs-theme="dark"]) .profile-actions .btn { background: #FFFFFF; }
+        :root:not([data-bs-theme="dark"]) .profile-actions .btn:hover { background: #F1F5F9; }
+        .profile-actions .btn-outline-primary { color: #0A5E62; border-color: #0D7377; }
+        [data-bs-theme="dark"] .profile-actions .btn-outline-primary { color: #5FD4D8 !important; border-color: #5FD4D8; }
 CSS;
 require '../includes/page_start.php';
 ?>
@@ -75,9 +88,35 @@ require '../includes/page_start.php';
                 <h1><i class="bi bi-person-badge me-2"></i>Student Profile</h1>
                 <p>Detailed academic record for this student.</p>
             </div>
-            <a href="manage_students.php" class="btn btn-sm" style="background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; font-weight:600; height:fit-content;">
+            <a href="manage_students.php?level=<?php echo urlencode($student_level); ?>" class="btn btn-sm" style="background:#F1F5F9; color:#475569; border:1px solid #E2E8F0; font-weight:600; height:fit-content;">
                 <i class="bi bi-arrow-left me-1"></i>Back to Students
             </a>
+        </div>
+
+        <?php if ($success): ?>
+            <div class="alert alert-ok py-2 mb-4"><i class="bi bi-check-circle-fill me-2"></i><?php echo h($success); ?></div>
+        <?php endif; ?>
+        <?php if ($issued): ?>
+            <div class="alert alert-warning py-2 mb-4">
+                <strong>Temporary password for <?php echo h($issued['name']); ?>:</strong>
+                <code class="fs-6 ms-1 user-select-all"><?php echo h($issued['password']); ?></code>
+                <div class="small mt-1"><?php echo h($issued['why'] ?? ''); ?> Shown only once. Give it to the student directly.</div>
+            </div>
+        <?php endif; ?>
+
+        <!-- What an admin usually does next with this student -->
+        <div class="profile-actions d-flex flex-wrap gap-2 mb-4" role="group" aria-label="Actions for this student">
+            <a href="manage_students.php?level=<?php echo urlencode($student_level); ?>&amp;q=<?php echo urlencode($student['student_id']); ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil-square me-1"></i>Edit programme or year</a>
+            <a href="manage_enrollments.php?intake=<?php echo urlencode($student_level); ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-journal-plus me-1"></i>Enrolments</a>
+            <a href="mailto:<?php echo h($student['email']); ?>" class="btn btn-sm btn-outline-secondary"><i class="bi bi-envelope me-1"></i>Email student</a>
+            <form method="POST" action="manage_students.php" class="d-inline m-0"
+                  onsubmit="return confirm('Reset the password for <?php echo h(addslashes($student['full_name'])); ?>? A temporary password will be emailed to them and their current one stops working.');">
+                <?php echo csrf_field(); ?>
+                <input type="hidden" name="action" value="reset_password">
+                <input type="hidden" name="student_id" value="<?php echo (int)$student['id']; ?>">
+                <input type="hidden" name="return_to" value="view_student">
+                <button type="submit" class="btn btn-sm btn-outline-warning"><i class="bi bi-key me-1"></i>Reset password</button>
+            </form>
         </div>
 
         <!-- Student Profile Card -->
@@ -128,7 +167,7 @@ require '../includes/page_start.php';
         <div class="dashboard-card p-0 overflow-hidden">
             <div class="p-4 border-bottom">
                 <div class="card-header-title mb-0">
-                    <i class="bi bi-clipboard-data text-primary"></i>Performance & Predictions
+                    <i class="bi bi-clipboard-data text-primary"></i>Subjects and Results
                 </div>
             </div>
 
@@ -144,12 +183,13 @@ require '../includes/page_start.php';
                         <th class="text-center">Final Exam</th>
                         <th class="text-center">Attendance</th>
                         <th class="text-center">Total Score</th>
-                        <th class="text-center pe-4">Prediction</th>
+                        <th class="text-center pe-4">Result</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php while ($row = mysqli_fetch_assoc($perf_query)):
-                        $status = $row['result_status'] ?? 'Pending';
+                        // No result yet: marks still missing, so nothing to show.
+                        $status = $row['result_status'] ?? 'Not marked';
                         $badge = status_badge_class($status);
                     ?>
                     <tr>

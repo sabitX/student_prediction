@@ -80,6 +80,18 @@ function active_semester_by_id($conn, $semester_id) {
     return null;
 }
 
+// True once a semester's last day (end_date) is before today. An active
+// semester stays active after it ends until an admin sets the next intake
+// active, so pages warn about it instead of switching on their own.
+function semester_has_ended(array $sem) {
+    return ($sem['end_date'] ?? '9999-12-31') < date('Y-m-d');
+}
+
+// Active semesters whose end date has passed, keyed by level_group.
+function ended_active_semesters($conn) {
+    return array_filter(active_semesters($conn), 'semester_has_ended');
+}
+
 // "September 2026 · Bachelor"
 function semester_label(array $sem) {
     return $sem['semester_name'] . ' · ' . level_label($sem['level_group']);

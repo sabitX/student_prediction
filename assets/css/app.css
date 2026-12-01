@@ -645,3 +645,9 @@ body.has-site-footer > .site-footer { margin-top: 32px; }
     .target-text-pass { display: block; margin-left: 0; }
     .grade-targets .small { font-size: 0.72rem; }
 }
+
+/* Code inside a notice (e.g. "add the MAIL_* settings to config/env.php"):
+   Bootstrap's pink code colour is hard to read on the yellow and red
+   tints, so it takes the notice's own text colour on a light chip. */
+.alert code { color: inherit; font-weight: 600; background: rgba(0, 0, 0, 0.07); padding: 0.1em 0.35em; border-radius: 4px; }
+[data-bs-theme="dark"] .alert code { background: rgba(255, 255, 255, 0.1); }

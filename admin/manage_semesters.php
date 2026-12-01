@@ -266,13 +266,22 @@ require '../includes/page_start.php';
                 <a href="?level=<?php echo urlencode($key); ?>" class="level-tab text-decoration-none<?php echo $key === $level ? ' active' : ''; ?>"
                    <?php echo $key === $level ? 'aria-current="page"' : ''; ?>>
                     <?php echo h($label); ?>
-                    <small class="text-level"><?php echo isset($active[$key]) ? 'Current: ' . h($active[$key]['semester_name']) : 'No active semester'; ?></small>
+                    <small class="text-level"><?php echo isset($active[$key]) ? 'Current: ' . h($active[$key]['semester_name']) . (semester_has_ended($active[$key]) ? ' (ended)' : '') : 'No active semester'; ?></small>
                 </a>
             <?php endforeach; ?>
         </nav>
 
         <?php if (!isset($active[$level])): ?>
             <div class="alert alert-bad py-2 mb-4"><i class="bi bi-exclamation-circle-fill me-2"></i><?php echo h(level_label($level)); ?> has no active semester, so its students see no current subjects and lecturers can't enter <?php echo h(level_label($level)); ?> marks. Set one of its semesters active below.</div>
+        <?php elseif (semester_has_ended($active[$level])):
+            $next_sem = null;
+            foreach ($semesters as $s) {
+                if (!$s['is_active'] && $s['start_date'] > $active[$level]['end_date'] && (!$next_sem || $s['start_date'] < $next_sem['start_date'])) $next_sem = $s;
+            } ?>
+            <div class="alert alert-warning py-2 mb-4" role="status"><i class="bi bi-calendar-x me-2"></i><strong><?php echo h($active[$level]['semester_name']); ?> ended on <?php echo date('j M Y', strtotime($active[$level]['end_date'])); ?></strong> but is still the active <?php echo h(level_label($level)); ?> semester, so new marks and enrolments still go into it.
+                <?php echo $next_sem
+                    ? 'Set ' . h($next_sem['semester_name']) . ' active below when the next intake starts.'
+                    : 'Use Add Semester for the next intake, then set it active.'; ?></div>
         <?php endif; ?>
 
                 <div class="dashboard-card">
@@ -294,6 +303,7 @@ require '../includes/page_start.php';
                                     <td>
                                         <strong><?php echo h($s['semester_name']); ?></strong>
                                         <?php if ($s['is_active']): ?><span class="badge bg-success ms-1">Active</span><?php endif; ?>
+                                        <?php if (semester_has_ended($s)): ?><span class="badge bg-secondary ms-1">Ended</span><?php endif; ?>
                                     </td>
                                     <td class="small text-nowrap"><?php echo date('d M Y', strtotime($s['start_date'])); ?> – <?php echo date('d M Y', strtotime($s['end_date'])); ?></td>
                                     <td class="text-center"><?php echo (int)$s['enrolments']; ?></td>

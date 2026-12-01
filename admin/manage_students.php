@@ -202,7 +202,9 @@ if (isset($_POST['edit_student']) && csrf_verify()) {
     }
 }
 
-redirect_after_success($success, $error, ['issued' => $issued]);
+// A reset started from a student's profile page goes back there.
+$return_to = (post_string('return_to') === 'view_student' && isset($_POST['student_id'])) ? 'view_student.php?id=' . (int)$_POST['student_id'] : null;
+redirect_after_success($success, $error, ['issued' => $issued], $return_to);
 
 // ── SECURE QUERY: one page of students (figures for the active semester) ─
 // Searchable and paged (includes/pagination.php). Subqueries rather than

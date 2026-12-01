@@ -44,9 +44,48 @@ function mail_is_configured() {
     return setting('MAIL_HOST') !== null && setting('MAIL_FROM') !== null;
 }
 
+// Why the last send_mail() in this request failed ('' if it worked), in
+// words an administrator can act on. Only the first problem is kept.
+function mail_record_error($message) {
+    if (($GLOBALS['spts_mail_error'] ?? '') === '') $GLOBALS['spts_mail_error'] = $message;
+}
+function mail_last_error() {
+    return $GLOBALS['spts_mail_error'] ?? '';
+}
+
+// The outgoing-mail settings for the admin dashboard, without the password.
+function mail_settings_summary() {
+    if (!mail_is_configured()) return null;
+    $enc = strtolower(setting('MAIL_ENCRYPTION', 'tls'));
+    return [
+        'server' => setting('MAIL_HOST') . ':' . (int)setting('MAIL_PORT', 587),
+        'security' => $enc === 'ssl' ? 'SSL' : ($enc === 'tls' ? 'STARTTLS' : 'None'),
+        'from'   => setting('MAIL_FROM_NAME', 'SPTS Nilai University') . ' <' . setting('MAIL_FROM') . '>',
+    ];
+}
+
+// A short branded message to check that email works end to end.
+function send_test_mail($email, $name) {
+    return send_mail($email, $name, 'SPTS test email', [
+        'preheader'  => 'Email from SPTS is working.',
+        'heading'    => 'Email is working',
+        'greeting'   => "Hello $name,",
+        'paragraphs' => ['This is a test message from the Student Performance Tracking System (Nilai University), sent from the admin dashboard on ' . date('j M Y, g:i A') . '.',
+                         'If you can read this, password resets, marks emails, early warnings and the monthly audit archive can reach people too.'],
+        'buttons'    => [['label' => 'Open SPTS', 'url' => app_url('/auth/login.php?portal=staff'), 'text' => 'Open SPTS']],
+        'note'       => 'No action is needed.',
+    ]);
+}
+
 // $attachments: [['name' => 'file.pdf', 'type' => 'application/pdf', 'data' => <bytes>], ...]
 function send_mail($to, $to_name, $subject, $body, array $attachments = []) {
-    if (!mail_is_configured() || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+    $GLOBALS['spts_mail_error'] = '';
+    if (!mail_is_configured()) {
+        mail_record_error("Email isn't set up on this server (MAIL_HOST and MAIL_FROM in config/env.php).");
+        return false;
+    }
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        mail_record_error("\"$to\" isn't a valid email address.");
         return false;
     }
 
@@ -62,6 +101,7 @@ function send_mail($to, $to_name, $subject, $body, array $attachments = []) {
     $socket = @stream_socket_client($remote, $errno, $errstr, 15);
     if (!$socket) {
         error_log("SPTS mail: cannot connect to $remote ($errstr)");
+        mail_record_error("Could not connect to $host:$port" . ($errstr !== '' ? " ($errstr)" : '') . '.');
         return false;
     }
     stream_set_timeout($socket, 15);
@@ -74,7 +114,10 @@ function send_mail($to, $to_name, $subject, $body, array $attachments = []) {
             if (strlen($line) < 4 || $line[3] === ' ') break;
         }
         $ok = in_array((int)substr($reply, 0, 3), (array)$codes, true);
-        if (!$ok) error_log('SPTS mail: unexpected reply: ' . trim($reply));
+        if (!$ok) {
+            error_log('SPTS mail: unexpected reply: ' . trim($reply));
+            mail_record_error($reply === '' ? 'The mail server stopped answering.' : 'The mail server replied: ' . mb_substr(trim(preg_replace('/\s+/', ' ', $reply)), 0, 200));
+        }
         return $ok;
     };
     $send = function ($cmd, $codes) use ($socket, $expect) {

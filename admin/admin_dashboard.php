@@ -19,10 +19,64 @@ $active_semester = h(current_intake_summary($conn) ?? implode(' · ', array_map(
 // DB ("0" when none), safe to inline below.
 $active_ids = active_semester_id_list($conn);
 
-$total_students    = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM students"))['total'];
-$total_assessments = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM predictions WHERE semester_id IN ($active_ids)"))['total'];
-$total_subjects    = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM subjects WHERE is_archived = 0"))['total'];
-$total_lecturers   = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) as total FROM users WHERE role='lecturer'"))['total'];
+// ── Email check: sends a test message to the signed-in admin ────────────
+require '../includes/csrf.php';
+require '../includes/mailer.php';
+require '../includes/audit.php';
+require_once '../includes/flash.php';
+$flash   = flash_take();
+$success = $flash['success'] ?? '';
+$error   = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_test_email'])) {
+    if (!csrf_verify()) {
+        $error = "Your session expired or the request could not be verified. Please try again.";
+    } else {
+        $stmt = mysqli_prepare($conn, "SELECT email FROM users WHERE id = ?");
+        mysqli_stmt_bind_param($stmt, "i", $_SESSION['user_id']);
+        mysqli_stmt_execute($stmt);
+        $me = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+        if (send_test_mail($me['email'], $full_name)) {
+            audit_log($conn, 'Email test', "Sent to {$me['email']} | OK");
+            $success = "Test email sent to {$me['email']}. If it doesn't arrive in a few minutes, check the spam folder.";
+        } else {
+            audit_log($conn, 'Email test', "Sent to {$me['email']} | Failed: " . mail_last_error());
+            $error = "The test email could not be sent. " . mail_last_error();
+        }
+    }
+}
+redirect_after_success($success, $error, [], 'admin_dashboard.php#email-status');
+// The last test, for the Email card (the audit log keeps the current month).
+$last_mail_test = mysqli_fetch_assoc(mysqli_query($conn, "SELECT details, created_at FROM audit_logs WHERE action = 'Email test' ORDER BY id DESC LIMIT 1"));
+
+// ── Summary figures, all for the current intakes ────────────────────────
+// Students: every student; how many have subjects this semester.
+// Classes: subjects with students this semester, out of the subjects offered.
+// Results: enrolments with a result so far, out of all enrolments.
+$total_students    = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM students"))[0];
+$students_enrolled = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(DISTINCT student_id) FROM student_enrollments WHERE semester_id IN ($active_ids)"))[0];
+$total_subjects    = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM subjects WHERE is_archived = 0"))[0];
+$subjects_running  = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(DISTINCT e.subject_id) FROM student_enrollments e JOIN subjects sub ON sub.id = e.subject_id AND sub.is_archived = 0 WHERE e.semester_id IN ($active_ids)"))[0];
+$total_enrolments  = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM student_enrollments WHERE semester_id IN ($active_ids)"))[0];
+$total_assessments = (int)mysqli_fetch_row(mysqli_query($conn, "SELECT COUNT(*) FROM predictions WHERE semester_id IN ($active_ids)"))[0];
+
+require '../includes/admin_todo.php';
+
+// "Current intake: September 2026 (every level), ended 30 Nov 2026." —
+// semesters sharing a name are listed once, with the levels they cover.
+function dashboard_intake_line(array $active) {
+    if (!$active) return 'No level has an active semester. Figures below are empty until one is set active.';
+    $groups = [];
+    foreach ($active as $sem) {
+        $key = $sem['semester_name'] . '|' . (semester_has_ended($sem) ? $sem['end_date'] : '');
+        $groups[$key]['name'] = $sem['semester_name'];
+        $groups[$key]['ended'] = semester_has_ended($sem) ? $sem['end_date'] : null;
+        $groups[$key]['levels'][] = $sem['level_group'];
+    }
+    $parts = array_map(fn($g) => $g['name'] . ' (' . (count($g['levels']) === count(LEVEL_GROUPS) && count($active) === count(LEVEL_GROUPS) ? 'every level' : implode(', ', $g['levels'])) . ')'
+        . ($g['ended'] ? ', ended ' . date('j M Y', strtotime($g['ended'])) : ''), array_values($groups));
+    return (count($active) === 1 && count($parts) === 1 ? 'Current intake: ' : 'Current intakes: ') . implode('; ', $parts) . '. Figures below are for ' . (count($active) === 1 ? 'this semester.' : 'these semesters.');
+}
 
 $status_counts = ['Excellent' => 0, 'Pass' => 0, 'At Risk' => 0, 'Fail' => 0];
 $res_status = mysqli_query($conn, "SELECT result_status, COUNT(*) AS total FROM predictions WHERE semester_id IN ($active_ids) GROUP BY result_status");
@@ -52,6 +106,7 @@ while ($row = mysqli_fetch_assoc($subject_chart)) {
 
 // Support requests still waiting for an admin (admin/support_requests.php).
 require '../includes/support.php';
+$todo = admin_todo_items($conn);
 $support_counts = array_fill_keys(SUPPORT_STATUSES, 0);
 foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT status, COUNT(*) AS c FROM support_requests GROUP BY status"), MYSQLI_ASSOC) as $row) {
     $support_counts[$row['status']] = (int)$row['c'];
@@ -66,6 +121,7 @@ require '../includes/obe.php';
 $plo_institution = obe_institution_plo($conn, active_semester_ids($conn));
 $plo_has_data    = array_sum(array_column($plo_institution, 'results')) > 0;
 $cqi_list = [];
+const CQI_SHOWN = 6;   // the rest open with "Show all"
 foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, subject_code FROM subjects WHERE is_archived = 0 ORDER BY subject_code"), MYSQLI_ASSOC) as $sub) {
     foreach (active_semesters($conn) as $sem) {
         foreach (obe_cohort_clo($conn, (int)$sub['id'], $sem['id']) as $clo) {
@@ -75,6 +131,8 @@ foreach (mysqli_fetch_all(mysqli_query($conn, "SELECT id, subject_code FROM subj
         }
     }
 }
+
+usort($cqi_list, fn($a, $b) => [$a['cqi'] ? 1 : 0, $a['pct']] <=> [$b['cqi'] ? 1 : 0, $b['pct']]);
 
 // Per-student summary for the active semester, one page at a time (see
 // includes/pagination.php). Subqueries (not two LEFT JOINs) so the counts
@@ -112,6 +170,7 @@ mysqli_stmt_close($stmt);
 // Shared head, topbar and sidebar (includes/page_start.php); only this
 // page's own CSS is here.
 $page_title      = 'Admin Dashboard';
+$page_h1_shown   = true;   // the page header shows the <h1>
 $page_own_alerts = true;   // this page places its own messages
 $page_styles     = <<<'CSS'
         .container {
@@ -140,6 +199,32 @@ $page_styles     = <<<'CSS'
         }
         .stat-card h2 { font-size: 2.1rem; font-weight: 800; color: #1A3A5C; margin: 6px 0 2px; line-height: 1; letter-spacing: -0.5px; }
         .stat-card p  { margin: 0; font-size: 0.82rem; color: #64748B; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .stat-card-link { display: block; text-decoration: none; transition: border-color 0.15s, box-shadow 0.15s; }
+        .stat-card-link:hover { border-color: #0D7377; box-shadow: 0 6px 18px rgba(13,115,119,0.12); }
+        .stat-card-link:focus-visible { outline: 3px solid rgba(13,115,119,0.45); outline-offset: 2px; }
+        .stat-card .stat-text-sub { display: block; margin-top: 6px; padding-right: 52px; font-size: 0.8rem; color: #55606B; position: relative; z-index: 1; }
+
+        /* To Do: one row per thing waiting, tinted by how urgent it is. */
+        .todo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+        .todo-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid #E5E9F0; border-left-width: 4px; font-size: 0.88rem; }
+        .todo-item .todo-text { flex: 1; color: #334155; }
+        .todo-item .todo-text-icon { font-size: 1.1rem; }
+        .todo-bad  { border-left-color: #B42318; } .todo-bad .todo-text-icon  { color: #B42318; }
+        .todo-warn { border-left-color: #B45309; } .todo-warn .todo-text-icon { color: #B45309; }
+        .todo-info { border-left-color: #2563EB; } .todo-info .todo-text-icon { color: #2563EB; }
+        [data-bs-theme="dark"] .todo-item { border-color: #334155; }
+        [data-bs-theme="dark"] .todo-bad  { border-left-color: #F87171 !important; } [data-bs-theme="dark"] .todo-bad .todo-text-icon  { color: #F87171 !important; }
+        [data-bs-theme="dark"] .todo-warn { border-left-color: #FBBF24 !important; } [data-bs-theme="dark"] .todo-warn .todo-text-icon { color: #FBBF24 !important; }
+        [data-bs-theme="dark"] .todo-info { border-left-color: #60A5FA !important; } [data-bs-theme="dark"] .todo-info .todo-text-icon { color: #60A5FA !important; }
+        [data-bs-theme="dark"] .stat-card .stat-text-sub { color: #A8B3C2 !important; }
+        @media (max-width: 575.98px) { .stat-card .stat-text-sub { padding-right: 0; } .stat-card .bg-icon { font-size: 3.2rem; opacity: 0.1; } .todo-item { flex-wrap: wrap; } .todo-item .todo-text { flex-basis: calc(100% - 32px); } }
+
+        .stat-card .stat-text-fail { color: #B42318; }
+        [data-bs-theme="dark"] .stat-card .stat-text-fail { color: #F87171 !important; }
+        .email-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 0.84rem; }
+        .email-facts dt { font-weight: 600; color: #55606B; }
+        .email-facts dd { margin: 0; }
 
         .stat-card .bg-icon {
             position: absolute; right: -12px; bottom: -12px;
@@ -172,43 +257,110 @@ require '../includes/page_start.php';
 ?>
     <div class="container mb-5" style="max-width:100%; margin-left:0;">
 
-    <div class="d-flex justify-content-end flex-wrap gap-2 mb-3">
-        <a href="export.php?type=results" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download me-1"></i>Results CSV</a>
-        <a href="export.php?type=at_risk" class="btn btn-sm btn-outline-secondary"><i class="bi bi-exclamation-triangle me-1"></i>At-risk list CSV</a>
+    <div class="page-header flex-wrap">
+        <div>
+            <h1><i class="bi bi-speedometer2 me-2"></i>Admin Dashboard</h1>
+            <p><?php echo h(dashboard_intake_line(active_semesters($conn))); ?></p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="export.php?type=results" class="btn btn-sm btn-outline-secondary"><i class="bi bi-download me-1"></i>Results CSV</a>
+            <a href="export.php?type=at_risk" class="btn btn-sm btn-outline-secondary"><i class="bi bi-exclamation-triangle me-1"></i>At-risk list CSV</a>
+        </div>
     </div>
 
-    <!-- Summary Cards -->
+    <?php if ($success): ?>
+        <div class="alert alert-ok py-2 mb-4"><i class="bi bi-check-circle-fill me-2"></i><?php echo h($success); ?></div>
+    <?php endif; ?>
+    <?php if ($error): ?>
+        <div class="alert alert-bad py-2 mb-4"><i class="bi bi-exclamation-circle-fill me-2"></i><?php echo h($error); ?></div>
+    <?php endif; ?>
+
+    <!-- Summary Cards: each opens the page behind its figure -->
     <div class="row g-4 mb-4">
-        <div class="col-md-3">
-            <div class="stat-card">
-                <p>Active Students</p>
+        <div class="col-sm-6 col-xl-3">
+            <a href="manage_students.php" class="stat-card stat-card-link">
+                <p>Students</p>
                 <h2><?php echo $total_students; ?></h2>
+                <span class="stat-text-sub"><?php echo $students_enrolled; ?> taking subjects this semester</span>
                 <div class="bg-icon" style="color:#2563EB;"><i class="bi bi-people-fill"></i></div>
-            </div>
+            </a>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <p>Tracked Subjects</p>
-                <h2><?php echo $total_subjects; ?></h2>
+        <div class="col-sm-6 col-xl-3">
+            <a href="manage_subjects.php" class="stat-card stat-card-link">
+                <p>Subjects Running</p>
+                <h2><?php echo $subjects_running; ?></h2>
+                <span class="stat-text-sub">of <?php echo $total_subjects; ?> subjects offered have students</span>
                 <div class="bg-icon" style="color:#0D7377;"><i class="bi bi-journal-code"></i></div>
-            </div>
+            </a>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <p>Assessments Logged</p>
+        <div class="col-sm-6 col-xl-3">
+            <a href="manage_enrollments.php" class="stat-card stat-card-link">
+                <p>Results In</p>
                 <h2><?php echo $total_assessments; ?></h2>
+                <span class="stat-text-sub">of <?php echo $total_enrolments; ?> enrolments have marks</span>
                 <div class="bg-icon" style="color:#D4A017;"><i class="bi bi-calculator-fill"></i></div>
-            </div>
+            </a>
         </div>
-        <div class="col-md-3">
-            <div class="stat-card">
-                <p style="color:#DC2626;">Students Failing</p>
-                <h2 style="color: #DC2626;"><?php echo $fail; ?></h2>
+        <div class="col-sm-6 col-xl-3">
+            <a href="export.php?type=at_risk" class="stat-card stat-card-link">
+                <p class="stat-text-fail">Failing Results</p>
+                <h2 class="stat-text-fail"><?php echo $fail; ?></h2>
+                <span class="stat-text-sub"><?php echo $at_risk; ?> more at risk · download the list</span>
                 <div class="bg-icon" style="color:#DC2626;"><i class="bi bi-x-octagon-fill"></i></div>
-            </div>
+            </a>
         </div>
     </div>
 
+    <!-- To do, and the email check -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="dashboard-card">
+                <div class="card-header-title">
+                    <i class="bi bi-list-check text-primary"></i>To Do
+                    <?php if ($todo): ?><span class="badge rounded-pill bg-secondary ms-1"><?php echo count($todo); ?></span><?php endif; ?>
+                </div>
+                <?php if ($todo): ?>
+                    <ul class="todo-list">
+                        <?php foreach ($todo as $item): ?>
+                            <li class="todo-item todo-<?php echo h($item['tone']); ?>">
+                                <i class="bi bi-<?php echo h($item['icon']); ?> todo-text-icon" aria-hidden="true"></i>
+                                <span class="todo-text"><?php echo h($item['text']); ?></span>
+                                <a href="<?php echo h($item['link']); ?>" class="btn btn-sm btn-outline-secondary text-nowrap"><?php echo h($item['action']); ?></a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php else: ?>
+                    <div class="empty-state py-3"><i class="bi bi-check2-circle"></i><p class="mb-0" style="font-size:0.88rem;">Nothing needs your attention right now.</p></div>
+                <?php endif; ?>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="dashboard-card" id="email-status">
+                <div class="card-header-title"><i class="bi bi-envelope-check text-primary"></i>Email</div>
+                <?php if ($mail_cfg = mail_settings_summary()): ?>
+                    <p class="mb-2" style="font-size:0.88rem;"><span class="badge-status badge-status-pass">Set up</span></p>
+                    <dl class="email-facts">
+                        <dt>Server</dt><dd><?php echo h($mail_cfg['server']); ?> · <?php echo h($mail_cfg['security']); ?></dd>
+                        <dt>Sends as</dt><dd class="text-break"><?php echo h($mail_cfg['from']); ?></dd>
+                        <dt>Last test</dt><dd>
+                            <?php if ($last_mail_test):
+                                $test_ok = str_ends_with($last_mail_test['details'], '| OK'); ?>
+                                <span class="<?php echo $test_ok ? 'text-success' : 'text-danger'; ?>"><i class="bi bi-<?php echo $test_ok ? 'check-circle' : 'x-circle'; ?> me-1"></i><?php echo $test_ok ? 'Sent' : 'Failed'; ?></span>
+                                <span class="text-muted">· <?php echo date('j M Y, g:i A', strtotime($last_mail_test['created_at'])); ?></span>
+                            <?php else: ?><span class="text-muted">None this month</span><?php endif; ?>
+                        </dd>
+                    </dl>
+                    <form method="POST" class="mt-3">
+                        <?php echo csrf_field(); ?>
+                        <button type="submit" name="send_test_email" class="btn btn-sm btn-primary-custom"><i class="bi bi-send me-1"></i>Send a test email to me</button>
+                    </form>
+                <?php else: ?>
+                    <p class="mb-2" style="font-size:0.88rem;"><span class="badge-status badge-status-fail">Not set up</span></p>
+                    <p class="text-muted mb-0" style="font-size:0.84rem;">Temporary passwords are shown on screen instead of emailed, and marks emails, early warnings and the monthly audit archive aren't sent. Add the MAIL_* settings to config/env.php (see env.example.php).</p>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
     <!-- Support Requests -->
     <div class="dashboard-card mb-4">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
@@ -302,11 +454,11 @@ require '../includes/page_start.php';
                     <i class="bi bi-arrow-repeat text-primary"></i>CLOs Below Target (CQI)
                 </div>
                 <?php if ($cqi_list): ?>
-                    <div style="max-height:260px; overflow-y:auto;">
+                    <p class="text-muted mb-2" style="font-size:0.8rem;"><?php echo count($cqi_list); ?> CLO<?php echo count($cqi_list) === 1 ? '' : 's'; ?> below the class target this semester<?php $cqi_open = count(array_filter($cqi_list, fn($c) => !$c['cqi'])); echo $cqi_open ? ", $cqi_open without an improvement action yet" : ''; ?>.</p>
                     <table class="table mb-0" style="font-size:0.84rem;">
                         <tbody>
-                        <?php foreach ($cqi_list as $clo): ?>
-                            <tr>
+                        <?php foreach ($cqi_list as $i => $clo): ?>
+                            <tr<?php echo $i >= CQI_SHOWN ? ' class="cqi-more" hidden' : ''; ?>>
                                 <td style="padding:10px 8px;">
                                     <a href="subject_outcomes.php?id=<?php echo $clo['subject_id']; ?>" class="fw-bold text-decoration-none"><?php echo h($clo['subject_code'] . ' ' . $clo['clo_code']); ?></a>
                                     <span class="text-muted d-block" style="font-size:0.75rem;"><?php echo h($clo['level'] . ' · ' . $clo['plo_code']); ?></span>
@@ -321,7 +473,10 @@ require '../includes/page_start.php';
                         <?php endforeach; ?>
                         </tbody>
                     </table>
-                    </div>
+                    <?php if (count($cqi_list) > CQI_SHOWN): ?>
+                        <button type="button" class="btn btn-sm btn-outline-secondary mt-3" id="cqiToggle" aria-expanded="false"
+                                data-more="Show all <?php echo count($cqi_list); ?>" data-less="Show fewer">Show all <?php echo count($cqi_list); ?></button>
+                    <?php endif; ?>
                 <?php else: ?>
                     <div class="empty-state">
                         <i class="bi bi-check2-circle"></i>
@@ -551,6 +706,15 @@ new Chart(document.getElementById('ploChart'), {
 }
 sptsDrawDashboardCharts();
 sptsOnThemeChange(function () { Chart.defaults.animation = false; sptsDrawDashboardCharts(); });
+
+// CQI list: the first rows show; the button opens the rest.
+const cqiToggle = document.getElementById('cqiToggle');
+if (cqiToggle) cqiToggle.addEventListener('click', function () {
+    const open = this.getAttribute('aria-expanded') !== 'true';
+    document.querySelectorAll('.cqi-more').forEach(r => { r.hidden = !open; });
+    this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    this.textContent = open ? this.dataset.less : this.dataset.more;
+});
 
 // Client-side student search
 document.getElementById('studentSearch').addEventListener('input', function () {

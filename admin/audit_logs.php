@@ -34,7 +34,9 @@ if ($search !== '') {
     $types  .= 's';
     $params[] = like_pattern($search);   // % and _ are searched literally
 }
-$sql = "SELECT a.action, a.details, a.created_at, COALESCE(u.full_name, a.actor_name, 'Unknown') AS actor, (u.id IS NULL) AS actor_deleted
+$sql = "SELECT a.action, a.details, a.created_at, COALESCE(u.full_name, a.actor_name, 'Unknown') AS actor, u.role AS actor_role,
+
+               (a.user_id IS NULL AND (a.actor_name IS NULL OR a.actor_name = 'System')) AS actor_system
         FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id"
      . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
      . " ORDER BY a.created_at DESC, a.id DESC LIMIT 500";
@@ -46,7 +48,15 @@ mysqli_stmt_execute($stmt);
 $logs = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
 mysqli_stmt_close($stmt);
 
-$actors = mysqli_query($conn, "SELECT DISTINCT u.id, u.full_name FROM audit_logs a JOIN users u ON u.id = a.user_id ORDER BY u.full_name");
+$actors = mysqli_query($conn, "SELECT DISTINCT u.id, u.full_name, u.role FROM audit_logs a JOIN users u ON u.id = a.user_id ORDER BY u.full_name");
+
+// Early mark entries named the subject by its database id ("Subject ID: 1");
+// they are shown with the subject code, as newer entries are written.
+$subject_codes = array_column(mysqli_fetch_all(mysqli_query($conn, "SELECT id, subject_code FROM subjects"), MYSQLI_ASSOC), 'subject_code', 'id');
+function audit_details_text($details, array $codes) {
+    return preg_replace_callback('/\bSubject ID: (\d+)\b/', fn($m) => 'Subject: ' . ($codes[(int)$m[1]] ?? 'deleted subject #' . $m[1]), $details);
+}
+const AUDIT_ROLE_LABELS = ['admin' => 'Administrator', 'lecturer' => 'Lecturer', 'student' => 'Student'];
 
 $page_title = 'Audit Log';
 $page_h1_shown = true;  // the page header shows the <h1>
@@ -66,7 +76,7 @@ require '../includes/page_start.php';
                     <select name="actor" id="actor" class="form-select form-select-sm">
                         <option value="0">All</option>
                         <?php while ($a = mysqli_fetch_assoc($actors)): ?>
-                            <option value="<?php echo (int)$a['id']; ?>" <?php echo $filter_actor === (int)$a['id'] ? 'selected' : ''; ?>><?php echo h($a['full_name']); ?></option>
+                            <option value="<?php echo (int)$a['id']; ?>" <?php echo $filter_actor === (int)$a['id'] ? 'selected' : ''; ?>><?php echo h($a['full_name'] . ' (' . (AUDIT_ROLE_LABELS[$a['role']] ?? $a['role']) . ')'); ?></option>
                         <?php endwhile; ?>
                     </select>
                 </div>
@@ -91,14 +101,21 @@ require '../includes/page_start.php';
             <?php if ($logs): ?>
             <div class="table-responsive">
                 <table class="table mb-0" style="font-size:0.85rem;">
-                    <thead class="table-custom-header"><tr><th>When</th><th>Lecturer</th><th>Action</th><th>Details</th></tr></thead>
+                    <thead class="table-custom-header"><tr><th>When</th><th>Person</th><th>Action</th><th>Details</th></tr></thead>
                     <tbody>
                     <?php foreach ($logs as $log): ?>
                         <tr>
                             <td class="text-nowrap text-muted"><?php echo date('d M Y, h:i A', strtotime($log['created_at'])); ?></td>
-                            <td><?php echo h($log['actor']); ?><?php if ($log['actor_deleted']): ?> <span class="badge-status badge-status-pending">deleted</span><?php endif; ?></td>
+                            <td>
+                                <?php if ($log['actor_system']): ?>
+                                    <span class="text-muted"><i class="bi bi-gear me-1"></i>System</span>
+                                <?php else: ?>
+                                    <?php echo h($log['actor']); ?>
+                                    <span class="d-block text-muted small"><?php echo $log['actor_role'] ? h(AUDIT_ROLE_LABELS[$log['actor_role']] ?? ucfirst($log['actor_role'])) : 'Account deleted'; ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td><span class="badge bg-secondary"><?php echo h($log['action']); ?></span></td>
-                            <td><?php echo h($log['details']); ?></td>
+                            <td><?php echo h(audit_details_text($log['details'], $subject_codes)); ?></td>
                         </tr>
                     <?php endforeach; ?>
                     </tbody>

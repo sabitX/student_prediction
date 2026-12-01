@@ -65,6 +65,70 @@ if (isset($_POST['add_lecturer'])) {
     }
 }
 
+// ── Edit a staff member's name and sign-in email ─────────────────────────
+// Lecturers and administrators (yourself included). The new name shows
+// everywhere at once (config.php refreshes it on every request); the
+// audit log keeps the name each past entry was made under.
+if (isset($_POST['edit_staff'])) {
+    if (!csrf_verify()) {
+        $error = "Your session expired or the request could not be verified. Please try again.";
+    } else {
+        $staff_id   = (int)($_POST['staff_id'] ?? 0);
+        $edit_name  = trim(post_string('full_name'));
+        $edit_email = trim(post_string('email'));
+        $stmt = mysqli_prepare($conn, "SELECT id, full_name, email, role FROM users WHERE id = ? AND role IN ('lecturer', 'admin')");
+        mysqli_stmt_bind_param($stmt, "i", $staff_id);
+        mysqli_stmt_execute($stmt);
+        $old = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        mysqli_stmt_close($stmt);
+
+        $stmt = mysqli_prepare($conn, "SELECT id FROM users WHERE email = ? AND id <> ?");
+        mysqli_stmt_bind_param($stmt, "si", $edit_email, $staff_id);
+        mysqli_stmt_execute($stmt);
+        $taken = mysqli_num_rows(mysqli_stmt_get_result($stmt)) > 0;
+        mysqli_stmt_close($stmt);
+
+        if (!$old) {
+            $error = "Staff account not found.";
+        } elseif ($edit_name === '' || $edit_email === '') {
+            $error = "Full name and email are required.";
+        } elseif (mb_strlen($edit_name) > 100) {
+            $error = "Full name is too long (max 100 characters).";
+        } elseif (!filter_var($edit_email, FILTER_VALIDATE_EMAIL) || strlen($edit_email) > 100) {
+            $error = "Please enter a valid email address (max 100 characters).";
+        } elseif ($taken) {
+            $error = "Another account already uses $edit_email.";
+        } elseif ($edit_name === $old['full_name'] && $edit_email === $old['email']) {
+            $error = "Nothing changed.";
+        } else {
+            require_once '../includes/notifications.php';
+            mysqli_begin_transaction($conn);
+            $stmt = mysqli_prepare($conn, "UPDATE users SET full_name = ?, email = ? WHERE id = ?");
+            mysqli_stmt_bind_param($stmt, "ssi", $edit_name, $edit_email, $staff_id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+            // Students see their mentor's current name on sessions.
+            $stmt = mysqli_prepare($conn, "UPDATE mentorship_sessions SET mentor_name = ? WHERE mentor_id = ?");
+            mysqli_stmt_bind_param($stmt, "si", $edit_name, $staff_id);
+            mysqli_stmt_execute($stmt);
+            mysqli_stmt_close($stmt);
+
+            $changes = [];
+            if ($edit_name !== $old['full_name']) $changes[] = "Name: {$old['full_name']} → $edit_name";
+            if ($edit_email !== $old['email'])    $changes[] = "Email: {$old['email']} → $edit_email";
+            audit_log($conn, 'Staff account edited', ucfirst($old['role']) . ': ' . implode(' | ', $changes));
+            if ($staff_id !== (int)$_SESSION['user_id']) {
+                notify($conn, $staff_id, 'system', 'Your account details were updated',
+                    "{$_SESSION['full_name']} updated your account. " . implode('. ', $changes) . '.'
+                    . ($edit_email !== $old['email'] ? " Sign in with $edit_email from now on." : ''),
+                    $old['role'] === 'admin' ? 'admin/admin_dashboard.php' : 'lecturer/lecturer_dashboard.php');
+            }
+            mysqli_commit($conn);
+            $success = "Account updated for $edit_name." . ($edit_email !== $old['email'] ? " They now sign in with $edit_email." : '');
+        }
+    }
+}
+
 // ── SECURE UPDATE: Reset a lecturer's password (generated, temporary) ──
 if (isset($_POST['reset_password'])) {
     if (!csrf_verify()) {
@@ -221,6 +285,9 @@ $page_styles     = <<<'CSS'
         .btn-reset { background: #FFFBEB; color: #B45309; border: 1px solid #FDE68A; }
         .btn-reset:hover { background: #FEF3C7; color: #92400E; }
 
+        .btn-edit { background: #EEF6F6; color: #0D7377; border: 1px solid #B9DCDD; }
+        .btn-edit:hover { background: #E0F0F0; color: #0A5E62; }
+
         .btn-delete { background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; }
         .btn-delete:hover { background: #FEE2E2; color: #991B1B; }
         .table > tbody > tr > td {
@@ -365,10 +432,15 @@ require '../includes/page_start.php';
                                 </span>
                             </td>
                             <td class="text-center pe-4">
-                                <?php if ($row['role'] !== 'lecturer'): ?>
-                                    <span class="text-muted" style="font-size:0.8rem;"><?php echo ((int)$row['id'] === (int)$_SESSION['user_id']) ? 'You — use Change Password' : '—'; ?></span>
-                                <?php else: ?>
-                                <div class="d-flex gap-2 justify-content-center">
+                                <div class="d-flex gap-2 justify-content-center flex-wrap">
+                                    <button type="button" class="btn btn-action btn-edit"
+                                            data-bs-toggle="modal" data-bs-target="#editStaffModal"
+                                            data-id="<?php echo (int)$row['id']; ?>"
+                                            data-name="<?php echo h($row['full_name']); ?>"
+                                            data-email="<?php echo h($row['email']); ?>">
+                                        <i class="bi bi-pencil-square me-1"></i>Edit
+                                    </button>
+                                <?php if ($row['role'] === 'lecturer'): ?>
                                     <button class="btn btn-action btn-reset"
                                             data-bs-toggle="modal"
                                             data-bs-target="#resetModal"
@@ -385,8 +457,10 @@ require '../includes/page_start.php';
                                             <i class="bi bi-trash me-1"></i>Delete
                                         </button>
                                     </form>
-                                </div>
+                                <?php elseif ((int)$row['id'] === (int)$_SESSION['user_id']): ?>
+                                    <span class="text-muted align-self-center" style="font-size:0.78rem;">You: password under Change Password</span>
                                 <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -439,7 +513,43 @@ ob_start();
     </div>
 </div>
 
+<!-- Edit Staff Modal -->
+<div class="modal fade" id="editStaffModal" tabindex="-1" aria-labelledby="editStaffTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" class="modal-content">
+            <?php echo csrf_field(); ?>
+            <input type="hidden" name="staff_id" id="edit_staff_id">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editStaffTitle"><i class="bi bi-pencil-square me-2"></i>Edit Staff Account</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="edit_staff_name">Full Name</label>
+                    <input type="text" name="full_name" id="edit_staff_name" class="form-control" maxlength="100" required>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" for="edit_staff_email">Sign-in Email</label>
+                    <input type="email" name="email" id="edit_staff_email" class="form-control" maxlength="100" required>
+                </div>
+                <p class="small text-muted mb-0">The password doesn't change. If you change the email, they sign in with the new one from now on, and they get a notification about the change.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" name="edit_staff" class="btn btn-primary-custom">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+document.getElementById('editStaffModal').addEventListener('show.bs.modal', function (e) {
+    const btn = e.relatedTarget;
+    document.getElementById('edit_staff_id').value    = btn.dataset.id;
+    document.getElementById('edit_staff_name').value  = btn.dataset.name;
+    document.getElementById('edit_staff_email').value = btn.dataset.email;
+});
+
 document.getElementById('lecturerSearch').addEventListener('input', function () {
     const q = this.value.toLowerCase();
     document.querySelectorAll('#lecturerTable tbody tr').forEach(row => {
