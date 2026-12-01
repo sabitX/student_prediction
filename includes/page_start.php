@@ -45,6 +45,7 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
     <link href="../assets/vendor/bootstrap-icons/bootstrap-icons.css" rel="stylesheet">
     <link href="../assets/css/fonts.css?v=1" rel="stylesheet">
     <link href="../assets/css/dark-mode.css?v=14" rel="stylesheet">
+    <link href="../assets/css/tour.css?v=1" rel="stylesheet">
     <link href="../assets/css/app.css?v=26" rel="stylesheet">
     <link href="../assets/css/notifications.css?v=2" rel="stylesheet">
     <link rel="icon" href="../assets/images/favicon-32.png" type="image/png" sizes="32x32">
@@ -128,6 +129,11 @@ $notif_unread = notification_unread_count($conn, (int)$_SESSION['user_id']);
         <span class="brand-name">SPTS<small>Student Performance Tracking</small></span>
     </a>
     <div class="user-profile">
+        <?php if (in_array($_SESSION['role'], ['student', 'lecturer'], true)): ?>
+        <button type="button" class="theme-toggle" id="tourBtn" data-role="<?php echo h($_SESSION['role']); ?>" data-user="<?php echo (int) $_SESSION['user_id']; ?>" title="Show me around this page" aria-label="Show me around this page">
+            <i class="bi bi-question-lg"></i>
+        </button>
+        <?php endif; ?>
         <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode">
             <i class="bi bi-moon-stars-fill theme-toggle-icon"></i>
         </button>
