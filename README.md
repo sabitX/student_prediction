@@ -9,6 +9,15 @@ Year : 2026
 
 ---
 
+## AWARDS
+
+This project won two awards at the Nilai University final year project competition (2026):
+
+- 🏆 **Best Project Award**
+- 🏆 **Best Poster Award**
+
+---
+
 ## SETUP INSTRUCTIONS (fresh install)
 
 1. Install XAMPP and start Apache + MySQL.
